@@ -21,7 +21,7 @@ internal sealed class CalibrationPage : Grid
         start = Ui.Btn(Loc.T("cal.start"), (_, _) => { if (!session.Bridge.Snapshot.Connected) return; cal.Start(clock.Elapsed.TotalSeconds); warn.Text = ""; result.Text = ""; Update(); }, true);
         apply = Ui.Btn(Loc.T("btn.apply"), (_, _) => Apply(), true); apply.Visibility = System.Windows.Visibility.Collapsed;
         reset = Ui.Btn(Loc.T("cal.reset"), (_, _) => ResetCal());
-        undoBtn = Ui.Btn(Loc.T("btn.undo"), (_, _) => { if (session.UndoLast()) { result.Text = Loc.T("cal.undone"); undoBtn.Visibility = System.Windows.Visibility.Collapsed; } });
+        undoBtn = Ui.Btn(Loc.T("btn.undo"), (_, _) => { if (session.UndoLast()) { result.Text = Loc.T("cal.undone"); undoBtn!.Visibility = System.Windows.Visibility.Collapsed; } });
         undoBtn.Visibility = System.Windows.Visibility.Collapsed;
         applyDead = new CheckBox { Content = Loc.T("cal.applydead"), IsChecked = true, Margin = new Thickness(0, 8, 0, 8), Visibility = System.Windows.Visibility.Collapsed };
 

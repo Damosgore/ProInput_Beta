@@ -472,7 +472,6 @@ internal sealed class Bridge : IDisposable
             HMController? previousCtrl = null; bool wasConnected = false;
             while (!quitting)
             {
-                bool ranCommand = false;
                 if (InputPriority != appliedPriority || LoopMode.Clamp(PerfModeLevel) != appliedMode)
                 {
                     if (InputPriority != appliedPriority) { appliedPriority = InputPriority; SystemTuning.ApplyLoopPriority(appliedPriority); }
@@ -486,7 +485,7 @@ internal sealed class Bridge : IDisposable
                 double cmdUs = 0;
                 while (commands.TryDequeue(out var cmd))
                 {
-                    ranCommand = true; long c0 = Stopwatch.GetTimestamp();
+                    long c0 = Stopwatch.GetTimestamp();
                     try { cmd.Run(); } catch (Exception ex) { Log.Error("command", ex); }
                     cmdUs += (Stopwatch.GetTimestamp() - c0) * 1e6 / Stopwatch.Frequency;
                     if (ctrl != null && cmdUs > 1000) break;      // active session: about 1 ms of commands per iteration, the rest waits for the next one

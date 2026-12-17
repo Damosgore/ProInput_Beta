@@ -17,7 +17,7 @@ internal sealed class ProfilesPage : Grid
         session = s; onLoaded = loaded;
         name.Text = session.ActiveName.StartsWith("preset", StringComparison.Ordinal) ? "" : session.ActiveName;
         var save = Ui.Btn(Loc.T("btn.save"), (_, _) => Save(), true);
-        undoBtn = Ui.Btn(Loc.T("btn.undo"), (_, _) => { if (session.UndoLast()) { onLoaded(session.Bridge.Settings); status.Foreground = Ui.Ok; status.Text = Loc.T("prof.undone"); undoBtn.Visibility = System.Windows.Visibility.Collapsed; } });
+        undoBtn = Ui.Btn(Loc.T("btn.undo"), (_, _) => { if (session.UndoLast()) { onLoaded(session.Bridge.Settings); status.Foreground = Ui.Ok; status.Text = Loc.T("prof.undone"); undoBtn!.Visibility = System.Windows.Visibility.Collapsed; } });
         undoBtn.Visibility = System.Windows.Visibility.Collapsed;
         var import = Ui.Btn(Loc.T("btn.import"), (_, _) => Import());
         var folder = Ui.Btn(Loc.T("btn.open_folder"), (_, _) => { try { Directory.CreateDirectory(session.Store.Directory); System.Diagnostics.Process.Start("explorer.exe", session.Store.Directory); } catch (Exception e) { Log.Warn(e.Message); } });

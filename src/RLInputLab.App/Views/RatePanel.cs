@@ -40,7 +40,7 @@ internal sealed class RatePanel : Grid
         applyRate = Ui.Btn("", (_, _) =>
         {
             int i = Array.IndexOf(ReadRates, suggested); if (i < 0) return;
-            readHz.SelectedIndex = i; applyRate.Visibility = System.Windows.Visibility.Collapsed;   // SelectionChanged saves it like a manual choice
+            readHz.SelectedIndex = i; applyRate!.Visibility = System.Windows.Visibility.Collapsed;   // SelectionChanged saves it like a manual choice
         });
         applyRate.Visibility = System.Windows.Visibility.Collapsed;
         outFix = Ui.Btn(Loc.T("rate.out2000"), (_, _) => { int i = Array.IndexOf(OutRates, 2000); if (i >= 0) outHz.SelectedIndex = i; });   // saved like a manual choice

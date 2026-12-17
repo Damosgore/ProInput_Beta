@@ -89,7 +89,7 @@ internal sealed class MainWindow : Window
         catch (Exception e)
         {
             autoFails++; Log.Warn("Auto-activate failed: " + e.Message);
-            try { await session.Bridge.StopVirtual(); } catch (Exception e) { Log.Handled("Stopping the virtual pad", e); }
+            try { await session.Bridge.StopVirtual(); } catch (Exception stopError) { Log.Handled("Stopping the virtual pad", stopError); }
         }
         finally { autoBusy = false; RefreshHeader(); }
     }
@@ -286,7 +286,7 @@ internal sealed class MainWindow : Window
         catch (Exception e)
         {
             Log.Error("Activate", e); Ui.Error(e.Message);
-            try { await session.Bridge.StopVirtual(); } catch (Exception e) { Log.Handled("Stopping the virtual pad", e); }
+            try { await session.Bridge.StopVirtual(); } catch (Exception stopError) { Log.Handled("Stopping the virtual pad", stopError); }
         }
         RefreshHeader();
     }
