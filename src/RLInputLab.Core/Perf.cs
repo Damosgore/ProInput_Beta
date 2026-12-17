@@ -115,3 +115,38 @@ public static class DiagnosticReport
 
     static string ShortHash(string s) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s.ToLowerInvariant())))[..6].ToLowerInvariant();
 }
+
+/// <summary>Decides when the automatic diagnostic report fires: at least <see cref="Threshold"/> loop stalls (commands from the interface excluded) within
+/// <see cref="Window"/>, and never twice within <see cref="Cooldown"/>. Fed with the cumulative stall count; a count that goes down (counters reset) starts over.</summary>
+public sealed class StallWatch
+{
+    public const int Threshold = 20;
+    public static readonly TimeSpan Window = TimeSpan.FromSeconds(60), Cooldown = TimeSpan.FromMinutes(15);
+    readonly Queue<(DateTime At, int Count)> marks = new();
+    DateTime lastFire = DateTime.MinValue; int lastCount = -1;
+
+    public bool Observe(DateTime now, int cumulative)
+    {
+        if (cumulative < lastCount) marks.Clear();
+        lastCount = cumulative;
+        marks.Enqueue((now, cumulative));
+        while (marks.Count > 0 && now - marks.Peek().At > Window) marks.Dequeue();
+        if (marks.Count == 0 || cumulative - marks.Peek().Count < Threshold || now - lastFire < Cooldown) return false;
+        lastFire = now; marks.Clear(); marks.Enqueue((now, cumulative));
+        return true;
+    }
+}
+
+public static class ReportFiles
+{
+    public const string AutoPrefix = "auto-report-";
+    public const int KeepAuto = 5;
+    /// <summary>Keeps the <paramref name="keep"/> newest files named prefix*.txt in the folder and deletes the others (the user's own reports have another prefix and are never touched).</summary>
+    public static int Prune(string dir, string prefix, int keep)
+    {
+        if (!Directory.Exists(dir)) return 0;
+        var old = new DirectoryInfo(dir).GetFiles(prefix + "*.txt").OrderByDescending(f => f.Name, StringComparer.Ordinal).Skip(Math.Max(0, keep)).ToList();
+        int n = 0; foreach (var f in old) { try { f.Delete(); n++; } catch { } }
+        return n;
+    }
+}

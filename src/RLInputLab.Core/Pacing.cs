@@ -37,6 +37,25 @@ public struct OutputSchedule
     public void Reset() { armed = false; }
 }
 
+/// <summary>Automatic output sends a report when what goes on the wire changes. At a 4000 Hz read rate or more that can be up to 8000 reports a second, and every one
+/// of them makes the virtual pad's driver (WUDFHost) work: seen at about two cores on an 8-thread CPU. So automatic output is capped at 2000 reports a second there
+/// (a report every 0.5 ms, about 0.2 ms more average latency); a button change is never held back. A fixed output rate is not affected.</summary>
+public static class OutputPolicy
+{
+    public const int AutoCapHz = 2000, AutoCapFromReadHz = 4000;
+    /// <summary>The most reports a second automatic output sends at this read rate; 0 = no cap.</summary>
+    public static int AutoCap(int readHz) => readHz >= AutoCapFromReadHz ? AutoCapHz : 0;
+}
+
+/// <summary>Minimum spacing between two automatic reports. A change held back is not lost: the loop sees it again on its next iteration and sends it as soon as the spacing allows.</summary>
+public struct AutoLimiter
+{
+    long last; bool armed;
+    public readonly bool Allows(long now, long minTicks) => minTicks <= 0 || !armed || now - last >= minTicks;
+    public void Sent(long now) { last = now; armed = true; }
+    public void Reset() => armed = false;
+}
+
 /// <summary>What is actually put on the wire for an Xbox 360 pad: 16-bit sticks, 8-bit triggers, the button bits. Two states with the same wire form are the same report.</summary>
 public readonly record struct Wire(short Lx, short Ly, short Rx, short Ry, byte Lt, byte Rt, uint Buttons)
 {
@@ -140,4 +159,37 @@ public static class CorePicker
         int core = usable.Max();
         return perf.Where(e => e.Core == core).OrderBy(e => e.Logical).First();
     }
+}
+
+/// <summary>A value shared by one writer thread and any number of readers without allocation and without locks (a sequence lock). The writer marks the
+/// sequence odd while it copies, even when done; a reader copies the value and retries if the sequence moved meanwhile, so it never sees half of a write.
+/// Exactly one thread may write.</summary>
+public sealed class SeqBox<T> where T : struct
+{
+    T value; int seq;
+    public SeqBox(T initial = default) { value = initial; }
+    public void Write(in T v)
+    {
+        int s = seq;
+        Volatile.Write(ref seq, s + 1); Interlocked.MemoryBarrier();
+        value = v;
+        Interlocked.MemoryBarrier(); Volatile.Write(ref seq, s + 2);
+    }
+    public T Read()
+    {
+        var spin = new SpinWait();
+        while (true)
+        {
+            int s1 = Volatile.Read(ref seq);
+            if ((s1 & 1) == 0)
+            {
+                T v = value;
+                Interlocked.MemoryBarrier();
+                if (Volatile.Read(ref seq) == s1) return v;
+            }
+            spin.SpinOnce();      // a write is a few dozen nanoseconds; SpinOnce yields if the writer was preempted in the middle
+        }
+    }
+    /// <summary>Number of completed writes (for tests and diagnostics).</summary>
+    public int Writes => Volatile.Read(ref seq) / 2;
 }

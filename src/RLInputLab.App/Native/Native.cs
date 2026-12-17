@@ -65,14 +65,14 @@ internal static class SystemTuning
     /// <summary>1 ms timer resolution (accurate Sleep) and no Windows 11 power throttling when the window is in the background.</summary>
     public static void Begin()
     {
-        try { if (timeBeginPeriod(1) == 0) timerRaised = true; } catch { }
-        try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.AboveNormal; } catch { }
+        try { if (timeBeginPeriod(1) == 0) timerRaised = true; } catch (Exception e) { Log.Handled("Raising the timer resolution", e); }
+        try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.AboveNormal; } catch (Exception e) { Log.Handled("Raising the process priority", e); }
         try
         {
             var t = new PowerThrottling { Version = 1, ControlMask = 1, StateMask = 0 };
             SetProcessInformation(GetCurrentProcess(), 4, ref t, (uint)Marshal.SizeOf<PowerThrottling>());
         }
-        catch { }
+        catch (Exception e) { Log.Handled("Turning power throttling off", e); }
     }
     [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
@@ -92,7 +92,7 @@ internal static class SystemTuning
                 try { if (SetThreadPriority(h, priority)) n++; } finally { CloseHandle(h); }
             }
         }
-        catch { }
+        catch (Exception e) { Log.Handled("Raising the driver threads' priority", e); }
         return n;
     }
 
@@ -125,11 +125,11 @@ internal static class SystemTuning
     /// normal thread. 2 = normal: Normal class, normal thread, so the game and the stream encoder are never kept off a core by the input loop.</summary>
     public static void ApplyLoopPriority(int level)
     {
-        try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = level >= 2 ? System.Diagnostics.ProcessPriorityClass.Normal : System.Diagnostics.ProcessPriorityClass.AboveNormal; } catch { }
-        try { SetThreadPriority(GetCurrentThread(), level <= 0 ? 15 : 0); } catch { }
+        try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = level >= 2 ? System.Diagnostics.ProcessPriorityClass.Normal : System.Diagnostics.ProcessPriorityClass.AboveNormal; } catch (Exception e) { Log.Handled("Setting the process priority", e); }
+        try { SetThreadPriority(GetCurrentThread(), level <= 0 ? 15 : 0); } catch (Exception e) { Log.Handled("Setting the input thread priority", e); }
     }
 
-    public static void End() { try { if (timerRaised) timeEndPeriod(1); } catch { } }
+    public static void End() { try { if (timerRaised) timeEndPeriod(1); } catch (Exception e) { Log.Handled("Restoring the timer resolution", e); } }
 }
 
 /// <summary>The "preferred core" option of the input loop. It sets the thread's ideal processor: a hint, not a lock. Windows keeps the thread there when it can and

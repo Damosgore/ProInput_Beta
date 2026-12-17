@@ -120,9 +120,9 @@ internal static class LatencyBench
         }
         finally
         {
-            try { a?.SubmitState(default); } catch { }
-            try { a?.Dispose(); } catch { }
-            try { ctx?.Dispose(); } catch { }
+            try { a?.SubmitState(default); } catch (Exception e) { Log.Handled("Latency test: neutral state", e); }
+            try { a?.Dispose(); } catch (Exception e) { Log.Handled("Latency test: removing its pad", e); }
+            try { ctx?.Dispose(); } catch (Exception e) { Log.Handled("Latency test: closing HIDMaestro", e); }
         }
     }
 }

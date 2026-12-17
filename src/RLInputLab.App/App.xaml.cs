@@ -6,6 +6,7 @@ public partial class App : Application
 {
     Mutex? single;
     Session? session;
+    AutoReporter? autoReporter;
     EventWaitHandle? showSignal, quitSignal; bool background; MainWindow? mainWin;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -48,6 +49,7 @@ public partial class App : Application
 
         SystemTuning.Begin();
         session = new Session(settings);
+        autoReporter = new AutoReporter(session);
         Log.Info($"ProInput {AppPaths.Version} starting, elevated={Admin.IsElevated()}, lang={Loc.Instance.Language}, args=[{string.Join(" ", e.Args)}], exe={Environment.ProcessPath}");
         if (settings.StartWithWindows) _ = RepairStartupTaskAsync();
 
@@ -60,7 +62,7 @@ public partial class App : Application
         ThreadPool.RegisterWaitForSingleObject(showSignal!, (_, _) => Dispatcher.BeginInvoke(() => mainWin?.ShowFromTray()), null, -1, false);
         quitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "ProInput.Quit");
         ThreadPool.RegisterWaitForSingleObject(quitSignal, (_, _) => Dispatcher.BeginInvoke(() => { Log.Info("Quit requested by --quit (installer)"); mainWin?.RequestQuit(); }), null, -1, false);
-        SessionEnding += (_, _) => { try { session.FlushCurrent(); } catch { } win.RequestQuit(); };
+        SessionEnding += (_, _) => { try { session.FlushCurrent(); } catch (Exception e) { Log.Handled("Saving the profile at Windows shutdown", e); } win.RequestQuit(); };
         if (!background || !settings.CloseToTray) win.Show();
         _ = win.InitAsync();
     }
@@ -82,6 +84,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        autoReporter?.Dispose();
         SystemTuning.End(); Log.Flush();
         try { single?.ReleaseMutex(); } catch { }
         base.OnExit(e);

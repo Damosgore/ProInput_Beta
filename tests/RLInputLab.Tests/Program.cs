@@ -960,5 +960,55 @@ Test("profiles saved at 13 to 16 bits load as native", () =>
     }
     finally { try { Directory.Delete(dir, true); } catch { } }
 });
+Test("automatic output: capped at 2000 reports/s from a 4000 Hz read rate", () =>
+{
+    True(OutputPolicy.AutoCap(1000) == 0 && OutputPolicy.AutoCap(2000) == 0 && OutputPolicy.AutoCap(4000) == 2000 && OutputPolicy.AutoCap(8000) == 2000);
+    long f = 10_000_000, min = f / OutputPolicy.AutoCap(8000);      // 0.5 ms in 100 ns ticks
+    var lim = new AutoLimiter(); int sent = 0;
+    for (long t = 0; t < f; t += f / 8000) if (lim.Allows(t, min)) { lim.Sent(t); sent++; }   // a state that changes at every 8 kHz iteration for one second
+    True(sent == 2000, "sent " + sent);
+    var free = new AutoLimiter(); int all = 0;
+    for (long t = 0; t < f; t += f / 8000) if (free.Allows(t, 0)) { free.Sent(t); all++; }
+    True(all == 8000, "no cap below 4000 Hz");
+    var r = new AutoLimiter(); r.Sent(100); True(!r.Allows(200, min)); r.Reset(); True(r.Allows(200, min), "reset: the next change goes at once");
+});
+Test("automatic report: fires on repeated stalls, once per cooldown", () =>
+{
+    var w = new StallWatch(); var t0 = new DateTime(2026, 12, 17, 20, 0, 0, DateTimeKind.Utc);
+    True(!w.Observe(t0, 0));
+    True(!w.Observe(t0.AddSeconds(30), 19), "19 stalls in a minute: not yet");
+    True(w.Observe(t0.AddSeconds(35), 20), "20 stalls within a minute");
+    True(!w.Observe(t0.AddSeconds(40), 60), "cooldown: not twice");
+    True(!w.Observe(t0.AddMinutes(16), 61), "after the cooldown it needs 20 new stalls again");
+    True(w.Observe(t0.AddMinutes(16.5), 81));
+    var slow = new StallWatch(); int c = 0; bool fired = false;
+    for (int i = 0; i < 600; i++) { c += i % 5 == 0 ? 1 : 0; fired |= slow.Observe(t0.AddSeconds(5 * i), c); }   // one stall every 25 s
+    True(!fired, "a few stalls spread over time never fire");
+    var r = new StallWatch(); r.Observe(t0, 500); True(!r.Observe(t0.AddSeconds(5), 3), "counter reset starts over"); True(r.Observe(t0.AddSeconds(10), 23));
+});
+Test("automatic report files: only the 5 newest automatic ones are kept", () =>
+{
+    var dir = Path.Combine(Path.GetTempPath(), "pi-rep-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+    try
+    {
+        for (int i = 1; i <= 8; i++) File.WriteAllText(Path.Combine(dir, $"{ReportFiles.AutoPrefix}20261217-20000{i}.txt"), "x");
+        File.WriteAllText(Path.Combine(dir, "report-20261201-100000.txt"), "mine");
+        True(ReportFiles.Prune(dir, ReportFiles.AutoPrefix, ReportFiles.KeepAuto) == 3);
+        var left = Directory.GetFiles(dir).Select(Path.GetFileName).ToList();
+        True(left.Count == 6 && left.Contains("report-20261201-100000.txt") && left.Contains($"{ReportFiles.AutoPrefix}20261217-200008.txt") && !left.Contains($"{ReportFiles.AutoPrefix}20261217-200001.txt"));
+        True(ReportFiles.Prune(Path.Combine(dir, "missing"), ReportFiles.AutoPrefix, 5) == 0);
+    }
+    finally { try { Directory.Delete(dir, true); } catch { } }
+});
+Test("sequence lock: a reader never sees half of a write", () =>
+{
+    var box = new SeqBox<(long A, long B, long C, long D)>((0, 0, 0, 0)); bool stop = false; long torn = 0, reads = 0;
+    var reader = new Thread(() => { while (!Volatile.Read(ref stop)) { var v = box.Read(); reads++; if (v.B != -v.A || v.C != v.A * 3 || v.D != v.A + 7 && v.A != 0) torn++; } });
+    reader.Start();
+    for (long i = 1; i <= 300_000; i++) box.Write((i, -i, i * 3, i + 7));
+    Volatile.Write(ref stop, true); reader.Join();
+    True(torn == 0, $"torn reads: {torn} of {reads}"); True(box.Writes == 300_000 && box.Read().A == 300_000);
+    True(new AppSettings() is { SdlPumpThread: false, AutoReport: false }, "both options are off by default");
+});
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

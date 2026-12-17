@@ -32,7 +32,7 @@ internal sealed class Session : IDisposable
     public Session(AppSettings s)
     {
         Settings = s;
-        Bridge = new Bridge(s.SourceMode) { DriverBoost = s.DriverBoost, InputPriority = s.InputPriority, PerfModeLevel = s.PerfMode, ButtonsImmediate = s.ButtonsImmediate, VirtualPad = VirtualPads.Parse(s.VirtualPad), Extras = s.Extras, PreferredCore = s.PreferredCore };
+        Bridge = new Bridge(s.SourceMode) { DriverBoost = s.DriverBoost, InputPriority = s.InputPriority, PerfModeLevel = s.PerfMode, ButtonsImmediate = s.ButtonsImmediate, VirtualPad = VirtualPads.Parse(s.VirtualPad), Extras = s.Extras, PreferredCore = s.PreferredCore, SdlPumpThread = s.SdlPumpThread };
         Bridge.Faulted += OnBridgeFaulted;
         RefreshComponents();
         if (ProfileStore.LoadCurrent(AppPaths.CurrentFile) is { } cur)
@@ -118,7 +118,7 @@ internal sealed class Session : IDisposable
     {
         Settings = f(Settings); Settings.Save(); Bridge.ForwardRumble = Settings.ForwardRumble; Bridge.DriverBoost = Settings.DriverBoost; Bridge.InputPriority = Settings.InputPriority;
         Bridge.PerfModeLevel = Settings.PerfMode; Bridge.ButtonsImmediate = Settings.ButtonsImmediate;
-        Bridge.Extras = Settings.Extras; Bridge.PreferredCore = Settings.PreferredCore; Bridge.VirtualPad = VirtualPads.Parse(Settings.VirtualPad);
+        Bridge.Extras = Settings.Extras; Bridge.PreferredCore = Settings.PreferredCore; Bridge.SdlPumpThread = Settings.SdlPumpThread; Bridge.VirtualPad = VirtualPads.Parse(Settings.VirtualPad);
     }
 
     /// <summary>The virtual pad was dropped because the driver failed (or the engine crashed): lift the cloak on the real pad and give the power plan back,
@@ -290,6 +290,30 @@ internal sealed class Session : IDisposable
         return plan.Entries.Count;
     }
 
+/// <summary>Restarts the running virtual pad as the type chosen in the settings (Xbox 360 / DualShock 4 / DualSense), without touching HidHide: the source pad
+    /// stays hidden the whole time, only the virtual pad disappears for a moment. If the new type cannot start, the previous one is started again.
+    /// Returns null when it switched, otherwise why it did not (nothing to switch, or the error).</summary>
+    public Task<string?> SwitchVirtualPadAsync() => Exclusive(SwitchVirtualPadCoreAsync);
+
+    async Task<string?> SwitchVirtualPadCoreAsync()
+    {
+        var want = VirtualPads.Parse(Settings.VirtualPad); var had = Bridge.ActivePad;
+        if (!Bridge.Snapshot.Virtual) return "inactive";
+        if (had.Kind == want.Kind) return "same";
+        Log.Info($"Switching the virtual pad: {had.Id} -> {want.Id}");
+        await Bridge.StopVirtual();
+        try { Bridge.VirtualPad = want; await Bridge.StartVirtual(); LastVerdict = null; Changed?.Invoke(); return null; }
+        catch (Exception e)
+        {
+            Log.Error("Virtual pad switch failed, starting the previous type again", e);
+            try { Bridge.VirtualPad = had; await Bridge.StartVirtual(); }
+            catch (Exception e2) { Log.Error("Previous virtual pad could not start either", e2); }
+            finally { Bridge.VirtualPad = want; }      // the setting keeps the user's choice for the next activation
+            Changed?.Invoke();
+            return e.Message;
+        }
+    }
+
     public Task DeactivateAsync(bool wait = false) => Exclusive(DeactivateCoreAsync, wait);
 
     async Task DeactivateCoreAsync()
@@ -438,7 +462,7 @@ internal sealed class Session : IDisposable
         {
             try { await Bridge.StopVirtual(); await Bridge.Close(); } catch (Exception e) { Log.Warn("Latency cleanup: " + e.Message); }
             await PowerTuning.RestoreAsync();
-            try { await Task.Delay(500); if (previous != null) await Bridge.OpenBest(previous, 8000); } catch { }
+            try { await Task.Delay(500); if (previous != null) await Bridge.OpenBest(previous, 8000); } catch (Exception e) { Log.Handled("Reopening the pad after the latency test", e); }
         }
     }
 

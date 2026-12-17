@@ -4,7 +4,7 @@ namespace RLInputLab;
 public static class AppPaths
 {
     public const string AppName = "RLInputLab";
-    public const string Version = "0.10.6";
+    public const string Version = "0.11.0";
     public static string Root { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName);
     public static string Profiles => Path.Combine(Root, "profiles");
     public static string Logs => Path.Combine(Root, "logs");
@@ -61,7 +61,7 @@ public sealed record SessionJournal(string Phase, DateTime StartedUtc, int Proce
         try { return File.Exists(path) ? Json.Deserialize<SessionJournal>(File.ReadAllText(path)) : null; } catch { return null; }
     }
     public void Save(string? path = null) { try { AtomicFile.WriteAllText(path ?? AppPaths.JournalFile, Json.Serialize(this)); } catch (Exception e) { Log.Warn("Journal write failed: " + e.Message); } }
-    public static void Clear(string? path = null) { try { var f = path ?? AppPaths.JournalFile; if (File.Exists(f)) File.Delete(f); } catch { } }
+    public static void Clear(string? path = null) { try { var f = path ?? AppPaths.JournalFile; if (File.Exists(f)) File.Delete(f); } catch (Exception e) { Log.Handled("Clearing the session journal", e); } }
 }
 
 public sealed record AppSettings
@@ -92,6 +92,10 @@ public sealed record AppSettings
     public bool DriverBoost { get; init; } = false;
     /// <summary>Ask Windows to prefer one core for the input loop (a hint, never a lock). Off by default.</summary>
     public bool PreferredCore { get; init; } = false;
+    /// <summary>Save a diagnostic report by itself when the input loop stalls repeatedly (see StallWatch). Off by default.</summary>
+    public bool AutoReport { get; init; } = false;
+    /// <summary>Expert: update and read an HID source (DualSense, D-input pads) in a separate thread while a virtual pad runs. Off by default (see Bridge.SdlPumpThread).</summary>
+    public bool SdlPumpThread { get; init; } = false;
     /// <summary>Which pad the games see: xbox360 (default) | ds4 | dualsense (see VirtualPads). Applied the next time the virtual pad is started.</summary>
     public string VirtualPad { get; init; } = "xbox360";
     /// <summary>Where the DualSense Edge paddles / Fn keys and the touchpad click go: -1 = default, 0..14 = one of the usual buttons (see ExtraButtons).</summary>
@@ -118,7 +122,7 @@ public sealed record AppSettings
     public static AppSettings Load(string? path = null)
     {
         path ??= AppPaths.SettingsFile;
-        try { if (File.Exists(path)) return Migrate(Json.Deserialize<AppSettings>(File.ReadAllText(path)) ?? new()); } catch { }
+        try { if (File.Exists(path)) return Migrate(Json.Deserialize<AppSettings>(File.ReadAllText(path)) ?? new()); } catch (Exception e) { Log.Handled("Reading the settings (defaults used)", e); }
         return new AppSettings() with { SettingsVersion = CurrentVersion };
     }
 
@@ -169,6 +173,11 @@ public static class Log
 
     public static void Info(string msg) => Write("INFO", msg);
     public static void Warn(string msg) => Write("WARN", msg);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> once = new();
+    /// <summary>Logs a warning the first time <paramref name="key"/> is seen only: for errors that could repeat in a callback or a timer.</summary>
+    public static void WarnOnce(string key, string msg) { if (once.TryAdd(key, 0)) Warn(msg + " (further occurrences not logged)"); }
+    /// <summary>For a failure that is handled (the program carries on) but worth seeing in the diagnostic report.</summary>
+    public static void Handled(string what, Exception e) => Warn($"{what} failed: {e.GetType().Name}: {e.Message}");
     public static void Error(string msg, Exception? ex = null) => Write("ERR ", ex == null ? msg : msg + " :: " + ex);
 
     static readonly ConcurrentQueue<string> pending = new();

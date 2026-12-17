@@ -9,7 +9,7 @@ internal sealed class Tray : IDisposable
 
     public Tray(Action onOpen, Action onQuit)
     {
-        try { ico = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!); } catch { }
+        try { ico = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!); } catch (Exception e) { Log.Handled("Loading the tray icon", e); }
         var menu = new System.Windows.Forms.ContextMenuStrip();
         state = new System.Windows.Forms.ToolStripMenuItem { Enabled = false };
         open = new System.Windows.Forms.ToolStripMenuItem(); open.Font = new System.Drawing.Font(open.Font, System.Drawing.FontStyle.Bold);
@@ -30,7 +30,7 @@ internal sealed class Tray : IDisposable
 
     public void Balloon(string text)
     {
-        try { icon.ShowBalloonTip(4000, "ProInput", text, System.Windows.Forms.ToolTipIcon.Info); } catch { }
+        try { icon.ShowBalloonTip(4000, "ProInput", text, System.Windows.Forms.ToolTipIcon.Info); } catch (Exception e) { Log.WarnOnce("tray-balloon", "Tray notification failed: " + e.Message); }
     }
 
     public void Dispose() { icon.Visible = false; icon.Dispose(); ico?.Dispose(); }

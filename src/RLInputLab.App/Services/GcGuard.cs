@@ -19,7 +19,7 @@ internal static class GcGuard
         catch (Exception e) { Log.Warn("GC latency mode: " + e.Message); }
     }
 
-    public static void Exit() { try { GCSettings.LatencyMode = GCLatencyMode.Interactive; } catch { } }
+    public static void Exit() { try { GCSettings.LatencyMode = GCLatencyMode.Interactive; } catch (Exception e) { Log.Handled("Restoring the GC mode", e); } }
 
     /// <summary>Collections and total pause time since the virtual pad became active (zeros when it never was).</summary>
     public static (int Gen0, int Gen1, int Gen2, double PauseMs) SinceEnter() =>

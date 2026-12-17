@@ -26,7 +26,8 @@ internal sealed class DiagPage : Grid
 
         var page = Ui.Stack(Ui.Title("diag.title"), new Border { Height = 10 },
             Ui.Card(Ui.Stack(Ui.Label(Loc.T("diag.check.desc"), 13, false, Ui.Muted), new Border { Height = 8 }, Ui.Row(check, fix), verdict, detail)),
-            Ui.Card(Ui.Stack(Ui.Row(restore, report), new Border { Height = 4 }, Ui.Row(self, uninstall, recovery), status)),
+            Ui.Card(Ui.Stack(Ui.Row(restore, report), new Border { Height = 4 }, Ui.Row(self, uninstall, recovery), status, new Border { Height = 8 },
+                Ui.Check(Loc.T("diag.autoreport"), s.Settings.AutoReport, v => session.SaveSettings(x => x with { AutoReport = v }), Loc.T("diag.autoreport.hint")))),
             Ui.Card(Ui.Stack(Ui.H2("diag.log"), log)));
         Children.Add(Ui.Scroll(page));
         log.Text = string.Join(Environment.NewLine, Log.Recent());
@@ -83,57 +84,21 @@ internal sealed class DiagPage : Grid
         status.Foreground = Ui.Ok; status.Text = Loc.T(did ? "diag.restored" : "diag.nothing");
     });
 
-    static string EngineStats(Bridge b)
-    {
-        var st = b.Stalls; var c = b.StallCauses; var cc = b.StallCallCauses; var up = Stats.Summarize(b.UpdateUs.SnapshotLast(8192)); var f = b.ReadFaults; var g = GcGuard.SinceEnter();
-        return $"Loop stalls > 3 ms: {st.Count} (max {st.MaxUs / 1000:0.0} ms) — command {c.Command}, GC {c.Gc}, SDL update {cc.SdlUpdate}, submit {cc.Submit}, rumble {cc.Rumble}, other {c.Other}\n" +
-               $"SDL device update per call (µs): median {up.Median:0}, p99 {up.P99:0}, max {up.Max:0}\n" +
-               $"Failed XInput reads: {f.Failures}  output neutralised: {f.Neutralizations} time(s)\n" +
-               $"GC since the virtual pad became active: gen0 {g.Gen0}, gen1 {g.Gen1}, gen2 {g.Gen2}, pauses {g.PauseMs:0.0} ms\n" +
-               $"Input thread allocations: {b.AllocBytesPerSec:N0} B/s";
-    }
-
     Task Report() => Run(async () =>
     {
-        string hh = session.HidHide == null ? "not installed" : await SafeAsync(async () => await session.HidHide.VersionAsync() + "\n" + FormatState(await session.HidHide.ReadStateAsync()) + "\nRebootPending: " + HidHideService.RebootPending);
-        var b = session.Bridge; var snap = b.Snapshot;
-        string loop = await LoopDiagnostics.BuildAsync(b.NativeThreadId, snap, b.PreferredCoreInfo);      // one second of sampling: CPU of the loop thread, power plan, busiest processes
-        List<(string, string)> Sections(bool withProfile)
-        {
-            var list = new List<(string, string)>
-            {
-            ("App", $"ProInput {AppPaths.Version}\nOS {System.Runtime.InteropServices.RuntimeInformation.OSDescription}\nRuntime {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}\nSDL3 {SdlVersion()}\nElevated {Admin.IsElevated()}\nLanguage {Loc.Instance.Language}"),
-                ("Pad", $"Current {b.Current}\nState {snap.State}  Virtual {snap.Virtual}  Error '{snap.Error}'\nDevices:\n" + string.Join("\n", b.Devices.Select(d => "  " + d + "  " + d.Path))),
-                ("Engine", EngineStats(b) + "\nSession journal: " + (SessionJournal.Load() is { } j ? $"{j.Phase}, pending [{string.Join(", ", j.Pending)}]" : "none")),
-                ("Loop and system", loop),
-                ("Settings", Json.Serialize(session.Settings)),
-                ("HidHide", hh + "\nOwned changes file: " + HidHideService.HasOwnedChanges),
-                ("PnP nodes", string.IsNullOrEmpty(HidHideService.LastPnpDump) ? "(not scanned yet)" : HidHideService.LastPnpDump),
-                ("HIDMaestro", $"Driver installed: {Components.IsHidMaestroDriverInstalled()}  Version {Components.HidMaestroVersion()}"),
-                ("Visibility", lastProbe == null ? "not run" : $"{lastVerdict}\nXInput {lastProbe.XInput.Count}\n" + string.Join("\n", lastProbe.Joysticks.Select(j => j.ToString()))),
-                ("Log", string.Join("\n", Log.Recent())),
-            };
-            if (withProfile) list.Insert(list.FindIndex(x => x.Item1 == "Settings") + 1, ("Profile", Json.Serialize(b.Settings)));
-            return list;
-        }
+        string visibility = lastProbe == null ? "not run" : $"{lastVerdict}\nXInput {lastProbe.XInput.Count}\n" + string.Join("\n", lastProbe.Joysticks.Select(j => j.ToString()));
+        var Sections = await ReportBuilder.CollectAsync(session, visibility);
         // Nothing is written or sent before the person has seen the report: anonymised by default, a detailed version and the profile only on request.
         var win = new ReportPreviewWindow((detailed, profile) => DiagnosticReport.Build(Sections(profile), detailed)) { Owner = Window.GetWindow(this) };
         if (win.ShowDialog() == true && win.SavedPath != null)
         {
             status.Foreground = Ui.Ok; status.Text = Loc.T("diag.reportdone", win.SavedPath);
-            try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + win.SavedPath + "\""); } catch { }
+            try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + win.SavedPath + "\""); } catch (Exception e) { Log.Handled("Opening the report folder", e); }
         }
     });
 
-    static string SdlVersion()
-    {
-        try { return System.Diagnostics.FileVersionInfo.GetVersionInfo(Path.Combine(AppContext.BaseDirectory, "SDL3.dll")).FileVersion ?? "?"; }
-        catch { return "?"; }
-    }
 
-    static string FormatState(HidHideState st) => $"Cloak {st.CloakOn}, Inverse {st.InvOn}\nApps:\n  " + string.Join("\n  ", st.Apps) + "\nHidden devices:\n  " + string.Join("\n  ", st.HiddenDevices);
 
-    static async Task<string> SafeAsync(Func<Task<string>> f) { try { return await f(); } catch (Exception e) { return "error: " + e.Message; } }
 
     void SelfTest()
     {

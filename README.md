@@ -1,4 +1,4 @@
-# ProInput 0.10.6
+# ProInput 0.11.0
 
 **FR** — Logiciel Windows pour personnaliser une manette (zones mortes, courbes, résolution 6–12 bits ou native, gains, calibration, cadence de sortie) et l'envoyer aux jeux comme une manette Xbox 360 virtuelle, en masquant la manette réelle (HidHide) pour éviter le double input.
 **EN** — Windows tool to customize a gamepad (dead zones, curves, 6–12 bit or native resolution, gains, calibration, output rate) and expose it to games as a virtual Xbox 360 pad, hiding the real one (HidHide) to avoid double input.
@@ -27,6 +27,18 @@
 - Mode simple / avancé (Paramètres ou haut de la page Réglages) : les réglages masqués gardent leurs valeurs. / Simple and advanced modes: hidden settings keep their values.
 - Chaque curseur a une case de saisie (virgule ou point, Entrée pour valider).
 - Diagnostic → rapport : aperçu avant enregistrement ; anonymisé par défaut, détaillé et profil sur demande.
+
+## Lot A (0.11.0)
+
+**FR**
+- **Sortie Automatique** : à partir de 4000 Hz en lecture, au plus 2000 envois par seconde (un changement de bouton part toujours tout de suite). Pour envoyer davantage, choisir 4000 ou 8000 Hz en sortie. Avec une sortie fixe au-dessus de 2000 Hz, un avertissement propose « Passer la sortie à 2000 Hz ».
+- **Onglet cadence réorganisé** : d'abord le test de fréquence, puis les fréquences, les mesures, et les *Options expertes* repliées (mode avancé).
+- **Réglages → Manette virtuelle** : bouton « Appliquer maintenant » quand le type choisi diffère de la manette virtuelle active (HidHide n'est pas touché ; en cas d'échec, l'ancien type est relancé).
+- **Diagnostic** : option « Rapport automatique en cas de ralentissements » (désactivée par défaut) : au moins 20 ralentissements en une minute → rapport anonymisé `reports\auto-report-…txt`, au plus un toutes les 15 min, 5 gardés.
+- **Option experte « Lecture SDL dans un thread séparé »** (désactivée par défaut, manettes HID uniquement) : la mise à jour SDL ne bloque plus la boucle. Expérimental, à comparer avec le rapport de diagnostic.
+- Le thread d'entrée n'alloue plus rien pour l'interface ; les erreurs gérées sont maintenant écrites dans le journal.
+
+**EN** — Automatic output capped at 2000 reports/s from a 4000 Hz read rate (button changes never wait); "Set output to 2000 Hz" button; rates tab reorganised with folded expert options; "Apply now" for the virtual pad type; optional automatic report on repeated stalls; expert option to read HID sources in a separate SDL thread (off by default); no allocation on the input thread for the UI snapshot; handled errors are logged.
 
 ## Développement : Git et compilation automatique / Development: Git and CI
 

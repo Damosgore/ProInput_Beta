@@ -36,15 +36,44 @@ internal sealed class SettingsPage : Grid
         var padNames = VirtualPads.All.Select(p => Loc.T("pad." + p.Id)).ToArray();
         var padCombo = Ui.Combo(padNames);
         padCombo.SelectedIndex = Math.Max(0, VirtualPads.All.ToList().IndexOf(VirtualPads.Parse(s.Settings.VirtualPad)));
-        var padNote = Ui.Label(Loc.T("pad.restart") + "\n" + Loc.T("pad.steam"), 12, false, Ui.Warn);
+        var padNote = Ui.Label(Loc.T("pad.steam"), 12, false, Ui.Warn);
         padNote.TextWrapping = TextWrapping.Wrap;
         padNote.Visibility = padCombo.SelectedIndex > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // "Apply now": only while a virtual pad runs and its type differs from the chosen one (otherwise the choice simply applies at the next activation)
+        var applyStatus = Ui.Label("", 12, false, Ui.Muted); applyStatus.TextWrapping = TextWrapping.Wrap;
+        Button? applyNow = null;
+        void RefreshApply()
+        {
+            bool differs = s.Bridge.Snapshot.Virtual && s.Bridge.ActivePad.Id != VirtualPads.Parse(s.Settings.VirtualPad).Id;
+            applyNow!.Visibility = differs ? Visibility.Visible : Visibility.Collapsed;
+            if (differs && applyStatus.Text.Length == 0) applyStatus.Text = Loc.T("pad.restart");
+            if (!differs && applyNow.IsEnabled) applyStatus.Text = "";
+        }
+        applyNow = Ui.Btn(Loc.T("pad.applynow"), async (_, _) =>
+        {
+            applyNow!.IsEnabled = false; applyStatus.Text = Loc.T("pad.applying");
+            try
+            {
+                var why = await s.SwitchVirtualPadAsync();
+                applyStatus.Text = why switch
+                {
+                    null => Loc.T("pad.applied", Loc.T("pad." + s.Bridge.ActivePad.Id)),
+                    "inactive" or "same" => "",
+                    _ => Loc.T("pad.applyfail", why),
+                };
+            }
+            catch (Exception ex) { applyStatus.Text = Loc.T("pad.applyfail", ex.Message); }
+            finally { applyNow.IsEnabled = true; RefreshApply(); }
+        }, true);
         padCombo.SelectionChanged += (_, _) =>
         {
             int i = Math.Max(0, padCombo.SelectedIndex);
             s.SaveSettings(x => x with { VirtualPad = VirtualPads.All[i].Id });
             padNote.Visibility = i > 0 ? Visibility.Visible : Visibility.Collapsed;
+            applyStatus.Text = ""; RefreshApply();
         };
+        s.Changed += () => Dispatcher.BeginInvoke(RefreshApply);
+        RefreshApply();
         string[] targets = [Loc.T("pad.extras.default"), .. Enumerable.Range(0, 15).Select(i => Loc.T("pad.btn." + i))];
         UIElement ExtraRow(string key, int current, Func<AppSettings, int, AppSettings> save)
         {
@@ -55,7 +84,7 @@ internal sealed class SettingsPage : Grid
         }
         var hintLabel = Ui.Label(Loc.T("pad.extras.hint"), 12, false, Ui.Muted); hintLabel.TextWrapping = TextWrapping.Wrap;
         var padHint = Ui.Label(Loc.T("pad.hint"), 12, false, Ui.Muted); padHint.TextWrapping = TextWrapping.Wrap;
-        var padCard = Ui.Card(Ui.Stack(Ui.H2("pad.title"), padHint, padCombo, padNote));
+        var padCard = Ui.Card(Ui.Stack(Ui.H2("pad.title"), padHint, padCombo, Ui.Row(applyNow), applyStatus, padNote));
         var extrasCard = Ui.Card(Ui.Stack(Ui.H2("pad.extras.title"), hintLabel,
             ExtraRow("pad.extra.lback", s.Settings.ExtraLeftBack, (x, t) => x with { ExtraLeftBack = t }),
             ExtraRow("pad.extra.rback", s.Settings.ExtraRightBack, (x, t) => x with { ExtraRightBack = t }),

@@ -14,10 +14,11 @@ public record Device(uint Id, string Name, string Path, ushort Vid, ushort Pid)
 
 public enum BridgeState { Init, Idle, Preview, Starting, Active, Disconnected, Error }
 
-public sealed record Snapshot(BridgeState State, bool Connected, bool Virtual, State Raw, State Output,
+public readonly record struct Snapshot(BridgeState State, bool Connected, bool Virtual, State Raw, State Output,
     double Reads, double Changes, double Submits, string Error, bool RumbleAvailable);
 
-/// <summary>Owns the input thread: SDL3 read → Engine → HIDMaestro virtual Xbox 360. All SDL and driver calls happen on that thread.</summary>
+/// <summary>Owns the input thread: SDL3 read → Engine → HIDMaestro virtual pad. All SDL and driver calls happen on that thread, except with the expert option
+/// "SDL read in a separate thread" (SdlPumpThread): then a second thread updates and reads an HID source while a virtual pad runs, under the lock sdlGate.</summary>
 internal sealed class Bridge : IDisposable
 {
     interface ICommand { void Run(); void Cancel(Exception e); }
@@ -33,7 +34,8 @@ internal sealed class Bridge : IDisposable
     readonly Thread thread;
     volatile bool quitting;
     volatile Profile settings = Profile.Default;
-    volatile Snapshot snap = new(BridgeState.Init, false, false, default, default, 0, 0, 0, "", false);
+    // Published to the interface about 60 times a second. A sequence lock instead of a new object each time: the input thread allocates nothing for it.
+    readonly SeqBox<Snapshot> snapBox = new(new Snapshot(BridgeState.Init, false, false, default, default, 0, 0, 0, "", false));
     volatile Device[] devices = [];
     IntPtr pad, joystick; HMContext? ctx; HMController? ctrl; BridgeState state = BridgeState.Init; string error = "";
     bool initialized, rumbleOk = true;
@@ -85,7 +87,7 @@ internal sealed class Bridge : IDisposable
 
     public Bridge(string sourceMode = "auto") { this.sourceMode = sourceMode; thread = new Thread(Run) { IsBackground = true, Name = "RLInputLab input", Priority = ThreadPriority.AboveNormal }; thread.Start(); }
 
-    public Snapshot Snapshot => snap;
+    public Snapshot Snapshot => snapBox.Read();
     public Device[] Devices => devices;
     public Profile Settings { get => settings; set => settings = value; }
     public bool ForwardRumble { get => forwardRumble; set => forwardRumble = value; }
@@ -169,7 +171,7 @@ internal sealed class Bridge : IDisposable
             var want = wantedPad;
             var profile = ctx.GetProfile(want.ProfileId) ?? throw new InvalidOperationException(want.ProfileId + " profile missing in SDK");
             ctrl = ctx.CreateController(profile);
-            activePad = want; touch = default; touchCounter = 0;
+            activePad = want; lock (sdlGate) { touch = default; touchCounter = 0; } sendTouch = default; sendTouchCounter = 0;
             ctrl.OutputReceived += OnOutput;
             if (!want.XInput) ctrl.OutputDecoded += OnDecoded;
             rumbleOk = true; rumble.Set(0, 0); rumbleSeen = rumble.Read().Generation; rumbleSent = false;
@@ -202,7 +204,7 @@ internal sealed class Bridge : IDisposable
             static int I(IReadOnlyDictionary<string, object> d, string k) => d.TryGetValue(k, out var v) && v != null ? Convert.ToInt32(v) : 0;
             if (VirtualPads.DecodeRumble(I(f, "validFlag0"), I(f, "leftMotor"), I(f, "rightMotor")) is { } m) rumble.Set(m.Low, m.High);
         }
-        catch { }
+        catch (Exception ex) { Log.WarnOnce("ps-rumble-decode", "PlayStation rumble report could not be read: " + ex.Message); }
     }
 
     /// <summary>Runs the per-iteration code a few dozen times before the pad goes live, so the JIT has compiled it and the first real iterations are not slow.</summary>
@@ -218,7 +220,7 @@ internal sealed class Bridge : IDisposable
     void StopRumble()
     {
         rumble.Set(0, 0); rumbleSeen = rumble.Read().Generation;
-        if (rumbleSent && joystick != IntPtr.Zero) { try { SDL.SDL_RumbleJoystick(joystick, 0, 0, 0); } catch { } }
+        if (rumbleSent && joystick != IntPtr.Zero) { try { SDL.SDL_RumbleJoystick(joystick, 0, 0, 0); } catch (Exception e) { Log.Handled("Stopping the rumble", e); } }
         rumbleSent = false;
     }
 
@@ -226,14 +228,14 @@ internal sealed class Bridge : IDisposable
     {
         var c = ctrl; ctrl = null;
         if (c != null) { GcGuard.Exit(); global::RLInputLab.DriverBoost.Restore(); }
-        try { if (joystick != IntPtr.Zero) SDL.SDL_RumbleJoystick(joystick, 0, 0, 0); } catch { }
+        try { if (joystick != IntPtr.Zero) SDL.SDL_RumbleJoystick(joystick, 0, 0, 0); } catch (Exception e) { Log.Handled("Stopping the rumble", e); }
         rumble.Set(0, 0); rumbleSeen = rumble.Read().Generation; rumbleSent = false;
-        try { if (c != null) { c.OutputReceived -= OnOutput; c.OutputDecoded -= OnDecoded; try { c.SubmitState(default); } catch { } c.Dispose(); } } catch (Exception e) { Log.Error("Dispose controller", e); }
+        try { if (c != null) { c.OutputReceived -= OnOutput; c.OutputDecoded -= OnDecoded; try { c.SubmitState(default); } catch (Exception e) { Log.Handled("Sending a neutral state before removing the virtual pad", e); } c.Dispose(); } } catch (Exception e) { Log.Error("Dispose controller", e); }
         try { ctx?.Dispose(); } catch (Exception e) { Log.Error("Dispose context", e); }
         ctx = null;
     }
 
-    void ClosePad() { if (pad != IntPtr.Zero) { StopRumble(); SDL.SDL_CloseGamepad(pad); pad = IntPtr.Zero; joystick = IntPtr.Zero; } }
+    void ClosePad() { if (pad != IntPtr.Zero) { StopRumble(); lock (sdlGate) { pumpPad = IntPtr.Zero; SDL.SDL_CloseGamepad(pad); pad = IntPtr.Zero; joystick = IntPtr.Zero; } } }
 
     static State FromXInput(in XInputNative.XState x)
     {
@@ -253,6 +255,59 @@ internal sealed class Bridge : IDisposable
     static double Norm(short n) => n < 0 ? n / 32768.0 : n / 32767.0;
 
     // SDL button indexes: 0 A,1 B,2 X,3 Y,4 Back,5 Guide,6 Start,7 LS,8 RS,9 LB,10 RB,11 Up,12 Down,13 Left,14 Right
+    // ---- Optional SDL pump thread (expert option, off by default) ----
+    /// <summary>Update and read an HID source (SDL) in a separate thread while a virtual pad runs, so a slow SDL call (device detection, reported up to ~56 ms
+    /// with a DualSense) no longer holds up the input loop. XInput sources are not concerned. The pump paces itself like the loop (same rate and mode).</summary>
+    public volatile bool SdlPumpThread;
+    readonly object sdlGate = new();
+    struct SdlSample { public IntPtr Pad; public long Seq; public bool Connected; public State Raw; public Touch Touch; public byte TouchCounter; }
+    readonly SeqBox<SdlSample> pumpBox = new();
+    volatile IntPtr pumpPad; volatile int pumpLoopHz = 2000, pumpMode; volatile bool pumpQuit; Thread? pumpThread;
+
+    void EnsurePump()
+    {
+        if (pumpThread != null) return;
+        pumpThread = new Thread(PumpRun) { IsBackground = true, Name = "ProInput SDL pump", Priority = ThreadPriority.Highest };
+        pumpThread.Start(); Log.Info("SDL pump thread started");
+    }
+
+    void PumpRun()
+    {
+        try
+        {
+            using var pacer = new Pacer { Yielding = true };
+            long next = Stopwatch.GetTimestamp(), seq = 0;
+            while (!pumpQuit)
+            {
+                IntPtr want = pumpPad;
+                if (want == IntPtr.Zero) { Thread.Sleep(5); next = Stopwatch.GetTimestamp(); continue; }
+                var smp = new SdlSample { Pad = want };
+                lock (sdlGate)
+                {
+                    if (pad == want)
+                    {
+                        long u0 = Stopwatch.GetTimestamp();
+                        SDL.SDL_UpdateGamepads(); smp.Connected = SDL.SDL_GamepadConnected(want);
+                        UpdateUs.Add((Stopwatch.GetTimestamp() - u0) * 1e6 / Stopwatch.Frequency);
+                        if (smp.Connected) { smp.Raw = Read(); smp.Touch = touch; smp.TouchCounter = touchCounter; }
+                    }
+                    else smp.Pad = IntPtr.Zero;
+                }
+                if (smp.Pad != IntPtr.Zero) { smp.Seq = ++seq; pumpBox.Write(smp); }
+                long period = Stopwatch.Frequency / Math.Max(250, pumpLoopHz); next += period; long cur = Stopwatch.GetTimestamp(); if (next < cur) next = cur;
+                pacer.SpinTicks = LoopMode.SpinTicks(pumpMode, period);
+                pacer.WaitUntil(next);
+            }
+        }
+        catch (Exception e) { Log.Error("SDL pump thread crashed; the input loop reads SDL itself again", e); pumpPad = IntPtr.Zero; SdlPumpThread = false; }
+    }
+
+    /// <summary>Direct read on the input thread (no pump): under the same lock, and the touch state handed to Send.</summary>
+    State ReadDirect()
+    {
+        lock (sdlGate) { var r = Read(); sendTouch = touch; sendTouchCounter = touchCounter; return r; }
+    }
+
     State Read()
     {
         double A(int i) => Norm(SDL.SDL_GetGamepadAxis(pad, i));
@@ -265,11 +320,13 @@ internal sealed class Bridge : IDisposable
 
     // Touchpad fingers of the source (SDL: 0..1 across the pad) → the virtual pad's own coordinates
     struct Touch { public bool A0, A1; public ushort X0, Y0, X1, Y1; public byte Id0, Id1; }
-    Touch touch; byte touchCounter; bool prevDown0, prevDown1; byte id0, id1; bool hasTouchpad; IntPtr touchPadFor;
+    Touch touch; byte touchCounter;
+    // what Send uses: copied from touch/touchCounter by the thread that read the source (the input thread, or the SDL pump thread through its sample)
+    Touch sendTouch; byte sendTouchCounter; bool prevDown0, prevDown1; byte id0, id1; bool hasTouchpad; IntPtr touchPadFor;
 
     void ReadTouch()
     {
-        if (touchPadFor != pad) { touchPadFor = pad; hasTouchpad = false; try { hasTouchpad = SDL.SDL_GetNumGamepadTouchpads(pad) > 0; } catch { } prevDown0 = prevDown1 = false; }
+        if (touchPadFor != pad) { touchPadFor = pad; hasTouchpad = false; try { hasTouchpad = SDL.SDL_GetNumGamepadTouchpads(pad) > 0; } catch (Exception e) { Log.Handled("Reading the touchpad count", e); } prevDown0 = prevDown1 = false; }
         if (!hasTouchpad) { touch = default; return; }
         var v = activePad; var t = new Touch();
         try
@@ -320,10 +377,10 @@ internal sealed class Bridge : IDisposable
         var state = new HMGamepadState { Axes = Axes(c, s), Buttons = buttons, Hat = hat };
         if (v.HasTouchpad)
         {
-            var t = touch;
+            var t = sendTouch;
             state.TouchpadFinger0Active = t.A0; state.TouchpadFinger0X = t.X0; state.TouchpadFinger0Y = t.Y0; state.TouchpadFinger0Id = t.Id0;
             state.TouchpadFinger1Active = t.A1; state.TouchpadFinger1X = t.X1; state.TouchpadFinger1Y = t.Y1; state.TouchpadFinger1Id = t.Id1;
-            state.TouchpadPacketCounter = touchCounter;
+            state.TouchpadPacketCounter = sendTouchCounter;
         }
         c.SubmitState(in state);
     }
@@ -369,7 +426,7 @@ internal sealed class Bridge : IDisposable
         var (lo, hi, gen) = rumble.Read();
         if (!forwardRumble)
         {   // forwarding switched off while the pad was vibrating: stop it (the request itself is kept, so switching back on resumes it)
-            if (rumbleSent) { try { SDL.SDL_RumbleJoystick(joystick, 0, 0, 0); } catch { } rumbleSent = false; }
+            if (rumbleSent) { try { SDL.SDL_RumbleJoystick(joystick, 0, 0, 0); } catch (Exception e) { Log.Handled("Stopping the rumble", e); } rumbleSent = false; }
             rumbleSeen = gen; return;
         }
         bool active = lo != 0 || hi != 0;
@@ -403,7 +460,7 @@ internal sealed class Bridge : IDisposable
             if (!SDL.SDL_Init(SDL.INIT_GAMEPAD)) throw new Exception(SDL.Error());
             initialized = true; ScanInternal(); state = BridgeState.Idle;
             Device? slotFor = null; int xslot = -1; bool sdlConnected = true; long lastSdl = 0, lostAt = 0, lastReopen = 0, lastStallLog = 0, allocEpoch = 0; PadSignature? lostSig = null;
-            ReadFailureGate gate = default; bool neutralLogged = false; OutputSchedule sched = default; Wire lastWire = default; State lastSentState = default; var gcMark = GC.GetTotalPauseDuration();
+            ReadFailureGate gate = default; bool neutralLogged = false; OutputSchedule sched = default; AutoLimiter autoLim = default; Wire lastWire = default; State lastSentState = default; var gcMark = GC.GetTotalPauseDuration();
             using var pacer = new Pacer { Yielding = LoopMode.Yield(appliedMode, appliedPriority) }; Log.Info("Pacer: " + (pacer.HighRes ? "high-resolution timer" : "Sleep fallback") + ", input priority level " + appliedPriority + ", performance mode " + appliedMode);
             long lastPublish = 0; BridgeState lastPublishedState = BridgeState.Init;
             long epoch = Stopwatch.GetTimestamp(), next = epoch, lastLoop = 0, lastRumble = 0;
@@ -482,10 +539,24 @@ internal sealed class Bridge : IDisposable
                         }
                         if (readOk && neutralLogged) { neutralLogged = false; Log.Info("XInput reads are back"); }
                     }
+                    else if (SdlPumpThread && ctrl != null)
+                    {   // HID source, virtual pad running, pump option on: the pump thread updates and reads SDL; the loop only takes its latest sample
+                        EnsurePump();
+                        if (pumpPad != pad) pumpPad = pad;
+                        pumpLoopHz = ReadRate.LoopHz(p.ReadHz); pumpMode = appliedMode;
+                        var smp = pumpBox.Read();
+                        if (smp.Pad == pad && smp.Seq != 0)
+                        {
+                            connected = smp.Connected; fast = true; fastState = smp.Raw;
+                            sendTouch = smp.Touch; sendTouchCounter = smp.TouchCounter;
+                        }
+                        else { connected = true; fast = true; fastState = raw; }   // no sample for this pad yet: hold the last state for the few ms the pump needs
+                    }
                     else
                     {
+                        if (pumpPad != IntPtr.Zero) pumpPad = IntPtr.Zero;
                         long u0 = Stopwatch.GetTimestamp();
-                        SDL.SDL_UpdateGamepads(); connected = SDL.SDL_GamepadConnected(pad);
+                        lock (sdlGate) { SDL.SDL_UpdateGamepads(); connected = SDL.SDL_GamepadConnected(pad); }
                         UpdateUs.Add(iterUpdUs = (Stopwatch.GetTimestamp() - u0) * 1e6 / Stopwatch.Frequency);
                     }
                     }
@@ -497,7 +568,7 @@ internal sealed class Bridge : IDisposable
                             {
                                 lostAt = now; lastReopen = now; lostSig = Current?.Signature; StopRumble();
                                 Log.Warn("Source lost; virtual pad kept alive for " + GraceSeconds + " s");
-                                try { Send(default); } catch { }
+                                try { Send(default); } catch (Exception e) { Log.Handled("Neutral state after losing the source", e); }
                             }
                             else if (lostSig != null && now - lastReopen >= Stopwatch.Frequency / 2)
                             {
@@ -526,7 +597,7 @@ internal sealed class Bridge : IDisposable
                 }
                 if (connected)
                 {
-                    raw = fast ? fastState : Read(); reads++;
+                    raw = fast ? fastState : ReadDirect(); reads++;
                     bool rawChanged = !haveRaw || raw != previous;
                     if (rawChanged) { changes++; previous = raw; haveRaw = true; }
                     if (rawChanged || !haveOut || !ReferenceEquals(p, outFor))
@@ -536,7 +607,7 @@ internal sealed class Bridge : IDisposable
                         curWire = EncodeWire(outp); haveOut = true; outFor = p;
                         CalcUs.Add((Stopwatch.GetTimestamp() - t0) * 1e6 / Stopwatch.Frequency);
                     }
-                    if (ctrl != previousCtrl) { haveSent = false; previousCtrl = ctrl; sched.Reset(); }
+                    if (ctrl != previousCtrl) { haveSent = false; previousCtrl = ctrl; sched.Reset(); autoLim.Reset(); }
                     if (ctrl != null)
                     {
                         // Auto: a report is sent when what would go on the wire (16-bit sticks, 8-bit triggers, buttons) differs from the last one.
@@ -544,8 +615,12 @@ internal sealed class Bridge : IDisposable
                         // for the deadline (the analog part of that report stays what the rate limit last let through).
                         var w = curWire; bool buttonsOnly = false, due;
                         // the touchpad is not part of the wire form: a finger that moves counts as a change on its own (otherwise it would only go out with the next stick or button change)
-                        bool touchChanged = activePad.HasTouchpad && touchCounter != lastSentTouch;
-                        if (p.OutputHz == 0) due = !haveSent || w != lastWire || touchChanged;
+                        bool touchChanged = activePad.HasTouchpad && sendTouchCounter != lastSentTouch;
+                        if (p.OutputHz == 0)
+                        {   // automatic: on change, at most OutputPolicy.AutoCap reports a second at high read rates; a button change always goes at once
+                            int cap = OutputPolicy.AutoCap(p.ReadHz); long minTicks = cap > 0 ? Stopwatch.Frequency / cap : 0;
+                            due = !haveSent || ((w != lastWire || touchChanged) && (autoLim.Allows(now, minTicks) || w.Buttons != lastWire.Buttons));
+                        }
                         else
                         {
                             due = sched.Due(now, p.OutputHz) || !haveSent;
@@ -559,7 +634,8 @@ internal sealed class Bridge : IDisposable
                             {
                                 Send(toSend); SubmitUs.Add(iterSubmitUs = (Stopwatch.GetTimestamp() - t) * 1e6 / Stopwatch.Frequency); sends++;
                                 if (!buttonsOnly && p.OutputHz != 0) sched.Sent(now, Stopwatch.Frequency);
-                                lastSentState = toSend; lastWire = buttonsOnly ? lastWire with { Buttons = w.Buttons } : w; haveSent = true; lastSentTouch = touchCounter;
+                                if (p.OutputHz == 0) autoLim.Sent(now);
+                                lastSentState = toSend; lastWire = buttonsOnly ? lastWire with { Buttons = w.Buttons } : w; haveSent = true; lastSentTouch = sendTouchCounter;
                             }
                             catch (Exception e) { Log.Error("Submit failed", e); StopInternal(); state = BridgeState.Error; error = e.Message; RaiseFaulted(e.Message); }
                         }
@@ -572,7 +648,7 @@ internal sealed class Bridge : IDisposable
                 if (elapsed >= 1) { rateR = reads / elapsed; rateC = changes / elapsed; rateS = sends / elapsed; reads = changes = sends = 0; epoch = now; gcMark = GC.GetTotalPauseDuration(); }
                 var st = state == BridgeState.Active && ctrl == null ? BridgeState.Preview : state;
                 if (now - lastPublish >= Stopwatch.Frequency / 60 || st != lastPublishedState)   // ≤ 60 snapshots/s: no allocation per loop at 8 kHz
-                { snap = new(st, connected, ctrl != null, raw, outp, rateR, rateC, rateS, error, rumbleOk); lastPublish = now; lastPublishedState = st; }
+                { snapBox.Write(new Snapshot(st, connected, ctrl != null, raw, outp, rateR, rateC, rateS, error, rumbleOk)); lastPublish = now; lastPublishedState = st; }
                 if (!connected) { Thread.Sleep(15); next = Stopwatch.GetTimestamp(); continue; }
                 // Effective read rate (see ReadRate.LoopHz): twice the chosen rate up to 2000 Hz, the chosen rate at 4000/8000 Hz (no cap: an 8 kHz
                 // pad can deliver 8000 distinct XInput states per second). A preview (no virtual pad yet) or a hidden window only needs a trickle.
@@ -589,10 +665,11 @@ internal sealed class Bridge : IDisposable
         finally
         {
             try { StopInternal(); } catch (Exception e) { Log.Error("StopInternal", e); }
+            pumpPad = IntPtr.Zero; pumpQuit = true; try { pumpThread?.Join(1000); } catch (Exception e) { Log.Handled("Stopping the SDL pump thread", e); }
             try { if (initialized) { ClosePad(); SDL.SDL_Quit(); } } catch (Exception e) { Log.Error("SDL shutdown", e); }
             // Coherent final state for the UI, then refuse and cancel every command: nobody can wait on this thread any more.
             bool faulted = state == BridgeState.Error;
-            snap = new(faulted ? BridgeState.Error : BridgeState.Idle, false, false, default, default, 0, 0, 0, error, rumbleOk);
+            snapBox.Write(new Snapshot(faulted ? BridgeState.Error : BridgeState.Idle, false, false, default, default, 0, 0, 0, error, rumbleOk));
             closedReason = error; closed = true; Thread.MemoryBarrier();
             DrainCommands();
         }

@@ -21,11 +21,11 @@ internal sealed class HidHideService
                 .OpenSubKey(@"SOFTWARE\Nefarius Software Solutions e.U.\Nefarius Software Solutions e.U. HidHide");
             if (k?.GetValue("Path") is string p) { candidates.Add(Path.Combine(p, "HidHideCLI.exe")); candidates.Add(Path.Combine(p, "x64", "HidHideCLI.exe")); }
         }
-        catch { }
+        catch (Exception e) { Log.Handled("Reading HidHide's install path from the registry", e); }
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Nefarius Software Solutions", "HidHide");
         candidates.Add(Path.Combine(root, "HidHideCLI.exe")); candidates.Add(Path.Combine(root, "x64", "HidHideCLI.exe"));
         foreach (var c in candidates) if (File.Exists(c)) return c;
-        try { if (Directory.Exists(root)) return Directory.EnumerateFiles(root, "HidHideCLI.exe", SearchOption.AllDirectories).FirstOrDefault(); } catch { }
+        try { if (Directory.Exists(root)) return Directory.EnumerateFiles(root, "HidHideCLI.exe", SearchOption.AllDirectories).FirstOrDefault(); } catch (Exception e) { Log.Handled("Searching for HidHideCLI.exe", e); }
         return null;
     }
 

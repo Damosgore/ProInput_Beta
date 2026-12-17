@@ -45,6 +45,6 @@ internal static class HidUsbf
 
     public static void OpenOfficialPage()
     {
-        try { Process.Start(new ProcessStartInfo(OfficialPage) { UseShellExecute = true }); } catch { }
+        try { Process.Start(new ProcessStartInfo(OfficialPage) { UseShellExecute = true }); } catch (Exception e) { Log.Handled("Opening the HIDUSBF page", e); }
     }
 }

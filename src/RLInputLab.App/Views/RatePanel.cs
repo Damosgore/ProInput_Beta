@@ -14,7 +14,9 @@ internal sealed class RatePanel : Grid
     readonly Button test, restart, applyRate; int suggested; readonly StackPanel perfSection;
     readonly TextBlock usbfStatus = Ui.Label("", 13, true), usbfWarn = Ui.Label("", 12, false, Ui.Warn), usbfMsg = Ui.Label("", 12, false, Ui.Warn);
     readonly TextBox folder;
-    readonly TextBlock loadNote = Ui.Label("", 12, false, Ui.Warn);
+    readonly TextBlock loadNote = Ui.Label("", 12, false, Ui.Warn), autoNote = Ui.Label("", 12, false, Ui.Muted);
+    readonly Button outFix;
+    readonly Expander? expert;
     bool loading;
     TimeSpan lastCpu; long lastLiveAt, lastStatsAt;
     DispatcherTimer? testTimer;
@@ -41,6 +43,7 @@ internal sealed class RatePanel : Grid
             readHz.SelectedIndex = i; applyRate.Visibility = System.Windows.Visibility.Collapsed;   // SelectionChanged saves it like a manual choice
         });
         applyRate.Visibility = System.Windows.Visibility.Collapsed;
+        outFix = Ui.Btn(Loc.T("rate.out2000"), (_, _) => { int i = Array.IndexOf(OutRates, 2000); if (i >= 0) outHz.SelectedIndex = i; });   // saved like a manual choice
         mode = Ui.Combo(Loc.T("rate.mode.auto"), Loc.T("rate.mode.hid"), Loc.T("rate.mode.raw"));
         string[] codes = ["auto", "hid", "raw"];
         mode.SelectedIndex = Math.Max(0, Array.IndexOf(codes, s.Settings.SourceMode));
@@ -61,6 +64,7 @@ internal sealed class RatePanel : Grid
         perf = Ui.Combo(Loc.T("rate.perf.bal"), Loc.T("rate.perf.perf"), Loc.T("rate.perf.exp"));
         perf.SelectedIndex = LoopMode.Clamp(s.Settings.PerfMode);
         perf.SelectionChanged += (_, _) => { int v = Math.Max(0, perf.SelectedIndex); if (v != session.Settings.PerfMode) session.SaveSettings(x => x with { PerfMode = v }); };
+        var pumpCheck = Ui.Check(Loc.T("rate.pump"), s.Settings.SdlPumpThread, v => session.SaveSettings(x => x with { SdlPumpThread = v }), Loc.T("rate.pump.hint"));
         var coreCheck = Ui.Check(Loc.T("rate.core"), s.Settings.PreferredCore, v => session.SaveSettings(x => x with { PreferredCore = v }), Loc.T("rate.core.hint"));
         var btnImmediate = Ui.Check(Loc.T("rate.btnnow"), s.Settings.ButtonsImmediate, v => session.SaveSettings(x => x with { ButtonsImmediate = v }), Loc.T("rate.btnnow.hint"));
 
@@ -89,19 +93,23 @@ internal sealed class RatePanel : Grid
             Ui.Row(launch, page), usbfMsg, new Border { Height = 4 },
             Ui.Label(Loc.T("usbf.steps"), 12, false, Ui.Muted), Ui.Label(Loc.T("usbf.xinputnote"), 12, false, Ui.Muted));
 
-        // Performance section (advanced mode): everything that trades CPU, latency or risk for rate
-        perfSection = Ui.Stack(new Border { Height = 12, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), Margin = new Thickness(0, 0, 0, 12) },
-            Ui.H2("rate.perfsection"), Ui.Label(Loc.T("rate.perfsection.hint"), 12, false, Ui.Warn), new Border { Height = 6 },
+        // Expert options (advanced mode only, folded by default): everything that trades CPU, latency or risk for rate
+        perfSection = Ui.Stack(Ui.Label(Loc.T("rate.perfsection.hint"), 12, false, Ui.Warn), new Border { Height = 6 },
             btnImmediate, new Border { Height = 10 },
             coreCheck, new Border { Height = 10 },
+            pumpCheck, new Border { Height = 10 },
             Ui.Label(Loc.T("rate.perf"), 13, true, Ui.Muted), perf, Ui.Label(Loc.T("rate.perf.hint"), 12, false, Ui.Muted), new Border { Height = 10 },
             Ui.Label(Loc.T("rate.prio"), 13, true, Ui.Muted), prio, Ui.Label(Loc.T("rate.prio.hint"), 12, false, Ui.Muted), new Border { Height = 10 },
             Ui.Label(Loc.T("rate.mode"), 13, true, Ui.Muted), mode, Ui.Label(Loc.T("rate.mode.hint"), 12, false, Ui.Muted), restart,
             new Border { Height = 12, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), Margin = new Thickness(0, 0, 0, 12) }, usbf);
-        perfSection.Visibility = s.Settings.AdvancedMode ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
-        Children.Add(Ui.Card(Ui.Stack(Ui.H2("rate.title"), rates, Ui.Label(Loc.T("tune.rates.hint"), 12, false, Ui.Muted), loadNote, new Border { Height = 8 },
-            Ui.Label(Loc.T("rate.live"), 13, true, Ui.Muted), live, source, sdl, cpu, new Border { Height = 8 },
-            Ui.Row(test, applyRate), testResult, Ui.Label(Loc.T("rate.test.hint"), 12, false, Ui.Muted), perfSection)));
+        expert = new Expander { Header = Loc.T("rate.expert"), IsExpanded = false, Content = perfSection, Margin = new Thickness(0, 12, 0, 0) };
+        expert.Visibility = s.Settings.AdvancedMode ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        // order: first measure the pad and take the rate it suggests, then the rates themselves, then the live numbers, then the expert options
+        Children.Add(Ui.Card(Ui.Stack(Ui.H2("rate.title"),
+            Ui.Row(test, applyRate), testResult, Ui.Label(Loc.T("rate.test.hint"), 12, false, Ui.Muted), new Border { Height = 12 },
+            rates, Ui.Label(Loc.T("tune.rates.hint"), 12, false, Ui.Muted), loadNote, outFix, autoNote, new Border { Height = 8 },
+            Ui.Label(Loc.T("rate.live"), 13, true, Ui.Muted), live, source, sdl, cpu,
+            expert)));
         RefreshUsbf(); RefreshLoadNote();
     }
 
@@ -111,12 +119,15 @@ internal sealed class RatePanel : Grid
     {
         int r = ReadRates[Math.Max(0, readHz.SelectedIndex)], o = OutRates[Math.Max(0, outHz.SelectedIndex)];
         string text = r >= 4000 ? Loc.T("rate.load.read", r) : "";
-        if (r >= 4000 && o == 0) text += "\n" + Loc.T("rate.load.out");
+        if (o > OutputPolicy.AutoCapHz) text += (text.Length > 0 ? "\n" : "") + Loc.T("rate.load.out", o);
         loadNote.Text = text; loadNote.Visibility = text.Length == 0 ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+        outFix.Visibility = o > OutputPolicy.AutoCapHz ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        autoNote.Text = o == 0 && OutputPolicy.AutoCap(r) > 0 ? Loc.T("rate.load.autocap") : "";
+        autoNote.Visibility = autoNote.Text.Length == 0 ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
     }
 
     /// <summary>Simple mode hides the whole Performance section; nothing in it is reset, the settings keep their values.</summary>
-    public void SetAdvanced(bool on) => perfSection.Visibility = on ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+    public void SetAdvanced(bool on) { if (expert != null) expert.Visibility = on ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed; }
 
     public void Set(int read, int output)
     {
