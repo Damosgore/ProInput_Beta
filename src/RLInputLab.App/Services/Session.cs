@@ -28,6 +28,8 @@ internal sealed class Session : IDisposable
     public event Action? ModeChanged;
 
     PadSignature? hiddenSig;
+    /// <summary>The identity actually hidden when it differs from the one SDL reports (see PadIdentity); used by the visibility check.</summary>
+    PadSignature? hideIdentity;
 
     public Session(AppSettings s)
     {
@@ -266,7 +268,19 @@ internal sealed class Session : IDisposable
     {
         var hh = HidHide!;
         var plan = await hh.PlanAsync(sig, level);
-        if (plan.IsEmpty) { warnings.Add("msg.hide_none"); return 0; }
+        PadSignature target = sig;
+        if (plan.IsEmpty && PadIdentity.IsGenericXInput(sig))
+        {   // SDL only gave the generic XInput identity: ask XInput for the slot's real VID/PID and hide that
+            int slot = Bridge.XSlotOf(Bridge.Current);
+            if (XInputNative.TryGetIds(slot, out ushort vid, out ushort pid) && PadIdentity.FromXInput(sig, vid, pid) is { } real)
+            {
+                Log.Info($"Pad reported as the generic {sig.Vid:X4}:{sig.Pid:X4}; XInput slot {slot} is {real.Vid:X4}:{real.Pid:X4}: hiding that one");
+                target = real; plan = await hh.PlanAsync(real, level);
+            }
+            else Log.Warn($"Pad reported as the generic {sig.Vid:X4}:{sig.Pid:X4} and XInput slot {slot} gave no usable identity ({vid:X4}:{pid:X4})");
+        }
+        if (plan.IsEmpty) { warnings.Add(PadIdentity.IsGenericXInput(sig) ? "msg.hide_generic" : "msg.hide_none"); return 0; }
+        hideIdentity = PadIdentity.IsGenericXInput(sig) && target != sig ? target : null;
         var before = await hh.ReadStateAsync();
         bool anyNew = plan.Entries.Any(e => !before.IsHidden(e.Path));   // turning the cloak back on needs no device restart
         await hh.ApplyAsync(plan, AppExe);
@@ -369,7 +383,7 @@ internal sealed class Session : IDisposable
     {
         if (HidHide == null || !HidHideService.HasOwnedChanges) return new(true, false, []);
         var owned = HidHideOwned.Load(HidHideService.OwnedFile);
-        var r = await HidHide.RestoreAsync();
+        var r = await HidHide.RestoreAsync(); if (r.Changed) hideIdentity = null;
         if (r.Complete) SaveSettings(x => x with { PersistentHide = false });
         if (r.Changed && owned is { RestartTargets.Count: > 0 })
         {
@@ -404,7 +418,7 @@ internal sealed class Session : IDisposable
     public async Task<(VisibilityVerdict Verdict, ProbeResult Probe)> CheckDetailedAsync()
     {
         var probe = await VisibilityProbe.RunAsync();
-        var sig = Bridge.Current?.Signature ?? Settings.LastPad ?? new PadSignature(0, 0, "");
+        var sig = hideIdentity ?? Bridge.Current?.Signature ?? Settings.LastPad ?? new PadSignature(0, 0, "");
         var v = VisibilityCheck.Evaluate(probe, sig, Bridge.ActivePad); LastVerdict = v; LastVerdictAt = DateTime.Now;
         return (v, probe);
     }

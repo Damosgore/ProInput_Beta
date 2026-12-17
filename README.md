@@ -1,4 +1,4 @@
-# ProInput 0.11.0
+# ProInput 0.11.1
 
 **FR** — Logiciel Windows pour personnaliser une manette (zones mortes, courbes, résolution 6–12 bits ou native, gains, calibration, cadence de sortie) et l'envoyer aux jeux comme une manette Xbox 360 virtuelle, en masquant la manette réelle (HidHide) pour éviter le double input.
 **EN** — Windows tool to customize a gamepad (dead zones, curves, 6–12 bit or native resolution, gains, calibration, output rate) and expose it to games as a virtual Xbox 360 pad, hiding the real one (HidHide) to avoid double input.
@@ -27,6 +27,12 @@
 - Mode simple / avancé (Paramètres ou haut de la page Réglages) : les réglages masqués gardent leurs valeurs. / Simple and advanced modes: hidden settings keep their values.
 - Chaque curseur a une case de saisie (virgule ou point, Entrée pour valider).
 - Diagnostic → rapport : aperçu avant enregistrement ; anonymisé par défaut, détaillé et profil sur demande.
+
+## Masquage des manettes vues comme « Xbox générique » / Generic Xbox identity (0.11.1)
+
+**FR** — Quand SDL présente une manette XInput comme « Xbox One Controller » 045E:02FF (identité générique, sans son vrai VID/PID), aucun périphérique ne correspondait et rien n'était masqué : la vraie manette restait visible à côté de la virtuelle. ProInput lit maintenant la vraie identité du slot XInput (XInputGetCapabilitiesEx) et masque celle-là ; s'il n'y arrive pas, un message l'explique au lieu d'activer sans masquer. Les redémarrages de périphériques débranchés (pnputil code 1167) tiennent en une ligne du journal.
+
+**EN** — When SDL reports an XInput pad as the generic 045E:02FF, nothing matched and nothing was hidden. ProInput now reads the slot's real VID/PID through XInputGetCapabilitiesEx and hides that; if it cannot, a message says so. Restarts of unplugged devices (pnputil 1167) are summarised in one log line.
 
 ## Lot A (0.11.0)
 

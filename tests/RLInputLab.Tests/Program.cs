@@ -1010,5 +1010,13 @@ Test("sequence lock: a reader never sees half of a write", () =>
     True(torn == 0, $"torn reads: {torn} of {reads}"); True(box.Writes == 300_000 && box.Read().A == 300_000);
     True(new AppSettings() is { SdlPumpThread: false, AutoReport: false }, "both options are off by default");
 });
+Test("generic XInput identity: the slot's real VID/PID is hidden instead", () =>
+{
+    var generic = new PadSignature(0x045E, 0x02FF, "Xbox One Controller");
+    True(PadIdentity.IsGenericXInput(generic) && !PadIdentity.IsGenericXInput(new PadSignature(0x37D7, 0x2814, "x")));
+    True(PadIdentity.FromXInput(generic, 0x37D7, 0x2814) is { Vid: 0x37D7, Pid: 0x2814, Name: "Xbox One Controller" });
+    True(PadIdentity.FromXInput(generic, 0, 0) == null && PadIdentity.FromXInput(generic, 0x045E, 0x02FF) == null, "nothing usable");
+    True(PadIdentity.FromXInput(generic, 0x045E, 0x028E) == null, "never ProInput's own virtual Xbox 360 pad");
+});
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

@@ -154,18 +154,20 @@ internal sealed class HidHideService
 
     public static async Task<bool> RestartDevicesAsync(IEnumerable<string> instanceIds)
     {
-        bool ok = true;
+        bool ok = true; var absent = new List<string>();
         foreach (var id in instanceIds.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             try
             {
                 var (code, o, e) = await Admin.RunAsync("pnputil.exe", $"/restart-device \"{id}\"", 30000);
+                if (code == PadIdentity.NotConnectedExit) { absent.Add(id); continue; }      // a pad from an earlier session that is unplugged now: nothing to restart
                 Log.Info($"pnputil restart {id}: exit {code} {o.Trim()} {e.Trim()}");
                 if (code == 3010 || code == 1641) RebootPending = true;
                 else if (code != 0) ok = false;
             }
             catch (Exception ex) { Log.Warn("pnputil failed: " + ex.Message); ok = false; }
         }
+        if (absent.Count > 0) Log.Info($"pnputil: {absent.Count} device(s) not connected, nothing to restart (pads from earlier sessions)");
         return ok;
     }
 }

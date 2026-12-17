@@ -246,6 +246,8 @@ internal sealed class Bridge : IDisposable
         return new(new(Norm(x.Pad.LX), Norm(x.Pad.LY)), new(Norm(x.Pad.RX), Norm(x.Pad.RY)), x.Pad.LT / 255.0, x.Pad.RT / 255.0, b);   // XInput Y is already positive-up
     }
 
+    /// <summary>The XInput slot (0..3) a source is read from, or -1 when it is not an XInput source.</summary>
+    public static int XSlotOf(Device? d) => XSlot(d);
     static int XSlot(Device? d)
     {
         var p = d?.Path; if (p == null || !p.StartsWith("XInput#", StringComparison.OrdinalIgnoreCase)) return -1;

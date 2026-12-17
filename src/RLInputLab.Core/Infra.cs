@@ -4,7 +4,7 @@ namespace RLInputLab;
 public static class AppPaths
 {
     public const string AppName = "RLInputLab";
-    public const string Version = "0.11.0";
+    public const string Version = "0.11.1";
     public static string Root { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName);
     public static string Profiles => Path.Combine(Root, "profiles");
     public static string Logs => Path.Combine(Root, "logs");

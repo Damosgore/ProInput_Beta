@@ -40,7 +40,24 @@ internal static class XInputNative
 
     // XInputGetStateEx (ordinal 100) also reports the Guide button; falls back to the public call when not exported.
     [DllImport("xinput1_4.dll", EntryPoint = "#100")] static extern uint GetStateEx(uint slot, out XState state);
-    static bool exMissing;
+    static bool exMissing, capsMissing;
+
+    // XInputGetCapabilitiesEx (ordinal 108): the capabilities plus the real USB VendorId/ProductId of the pad in the slot (the call SDL itself uses).
+    [StructLayout(LayoutKind.Sequential)] struct CapsEx
+    {
+        public byte Type, SubType; public ushort Flags; public Gamepad Pad; public ushort LeftMotor, RightMotor;
+        public ushort VendorId, ProductId, ProductVersion, Unknown1; public uint Unknown2;
+    }
+    [DllImport("xinput1_4.dll", EntryPoint = "#108")] static extern uint GetCapabilitiesEx(uint one, uint slot, uint flags, out CapsEx caps);
+
+    /// <summary>Real VID/PID of the pad in an XInput slot; false when the slot is empty or the call is not available.</summary>
+    public static bool TryGetIds(int slot, out ushort vid, out ushort pid)
+    {
+        vid = pid = 0;
+        if (capsMissing || slot is < 0 or > 3) return false;
+        try { if (GetCapabilitiesEx(1, (uint)slot, 0, out var c) != 0) return false; vid = c.VendorId; pid = c.ProductId; return true; }
+        catch (EntryPointNotFoundException) { capsMissing = true; return false; }
+    }
     /// <summary>Fast read for the hot loop. Returns false when the slot is empty / disconnected.</summary>
     public static bool TryGetEx(int slot, out XState s)
     {
