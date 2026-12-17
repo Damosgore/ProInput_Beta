@@ -1,0 +1,6 @@
+SHA-256 of bundled binaries:
+
+807000d8d1cbec999edd8b0787da55908a0bb0a37741899825f79770745974dd  third_party/HIDMaestro.Core.dll
+66844f10251cc1c10619ed5d8e4e3224f564900ee6d69ba87d63de782addae40  third_party/SDL3.dll
+595a8d6853f1899fbf534bb3b1e0df866252499b41f8ede049431bfca2d81dab  third_party/redist/HIDMaestroUninstall.exe
+f4bbbcb82e6258641b887c74bc81c4c5f66e4aa811808dfc304347687b7605f6  third_party/redist/HidHide_1.5.230_x64.exe

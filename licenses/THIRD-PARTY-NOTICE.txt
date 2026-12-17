@@ -1,0 +1,11 @@
+ProInput bundles the following third-party components, redistributed unmodified under their licenses.
+Full license texts are in this folder.
+
+- HidHide 1.5.230 (installer in redist\)  — MIT License, (c) Eric Korff de Gidts. Source: https://github.com/nefarius/HidHide
+- HIDMaestro (HIDMaestro.Core.dll, HIDMaestroUninstall.exe) — MIT License. See HIDMaestro-LICENSE.txt and HIDMaestro-THIRD-PARTY-NOTICES.txt
+  (includes usbip-win2 BSD-2-Clause and DsHidMini BSD-3-Clause notices).
+- SDL3 (SDL3.dll) — zlib License. https://libsdl.org
+- .NET runtime / WPF — MIT License, Microsoft.
+
+HidHide installs a kernel driver signed by its author; HIDMaestro installs a driver using a self-signed certificate on first activation.
+HIDUSBF (https://github.com/LordOfMice/hidusbf) is NOT included: the repository carries no licence, so it cannot be redistributed. ProInput only detects it and launches the copy the user downloaded.

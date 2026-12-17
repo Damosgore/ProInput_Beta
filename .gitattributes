@@ -1,0 +1,10 @@
+* text=auto
+# Windows scripts and installer script keep CRLF on checkout
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.iss text eol=crlf
+# binaries
+*.dll binary
+*.exe binary
+*.png binary
+*.ico binary
