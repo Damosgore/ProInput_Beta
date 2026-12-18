@@ -67,60 +67,132 @@ public sealed record SessionJournal(string Phase, DateTime StartedUtc, int Proce
     public static void Clear(string? path = null) { try { var f = path ?? AppPaths.JournalFile; if (File.Exists(f)) File.Delete(f); } catch (Exception e) { Log.Handled("Clearing the session journal", e); } }
 }
 
-public sealed record AppSettings
+/// <summary>Marks a flat AppSettings property kept for compatibility: it reads and writes a field of one of the groups, and is never written to the file
+/// (only read, so a settings file from version 5 or older, where everything was flat, still loads).</summary>
+[AttributeUsage(AttributeTargets.Property)] public sealed class LegacyFlatAttribute : Attribute { }
+
+/// <summary>Start-up, window and first-run state.</summary>
+public sealed record GeneralSettings
 {
     public string Language { get; init; } = "";          // "" = follow system
-    public bool HideSource { get; init; } = true;
-    public bool ForwardRumble { get; init; } = true;
-    public bool RestoreOnExit { get; init; } = true;
-    /// <summary>Plug and play: start the virtual pad by itself when the last used pad is present (needs the first manual activation).</summary>
-    public bool AutoConnect { get; init; } = true;
-    /// <summary>Launch with Windows (a scheduled task, so no UAC prompt at every logon).</summary>
+    public bool AdvancedMode { get; init; } = false;
     public bool StartWithWindows { get; init; } = false;
-    /// <summary>The "start with Windows?" question has been asked once.</summary>
     public bool StartupAsked { get; init; } = false;
-    /// <summary>The window's close button hides the app in the notification area instead of quitting.</summary>
     public bool CloseToTray { get; init; } = true;
     public bool TrayHintShown { get; init; } = false;
-    public string LastProfile { get; init; } = "preset:native";
-    public PadSignature? LastPad { get; init; }
-    public bool AcceptedDriverNotice { get; init; } = false;
     public bool FirstRunDone { get; init; } = false;
-    /// <summary>Set once the USB-level hide was needed (XInput pads): the hide stays active between runs so Windows only needs ONE reboot.</summary>
-    public bool PersistentHide { get; init; } = false;
-    /// <summary>How SDL reads the source pad: auto | hid (no Windows.Gaming.Input / RawInput) | raw (RawInput). Applied at launch.</summary>
-    /// <summary>Keep the CPU awake (no deep idle / parking) while the virtual pad is active on AC power. Restored automatically.</summary>
-    public bool LowLatencyPower { get; init; } = false;
-    /// <summary>Raises the priority class of the virtual pad's driver host while active (restored on stop). Off by default.</summary>
-    public bool DriverBoost { get; init; } = false;
-    /// <summary>Ask Windows to prefer one core for the input loop (a hint, never a lock). Off by default.</summary>
-    public bool PreferredCore { get; init; } = false;
-    /// <summary>Save a diagnostic report by itself when the input loop stalls repeatedly (see StallWatch). Off by default.</summary>
-    public bool AutoReport { get; init; } = false;
-    /// <summary>Expert: update and read an HID source (DualSense, D-input pads) in a separate thread while a virtual pad runs. Off by default (see Bridge.SdlPumpThread).</summary>
-    public bool SdlPumpThread { get; init; } = false;
-    /// <summary>Which pad the games see: xbox360 (default) | ds4 | dualsense (see VirtualPads). Applied the next time the virtual pad is started.</summary>
-    public string VirtualPad { get; init; } = "xbox360";
-    /// <summary>Where the DualSense Edge paddles / Fn keys and the touchpad click go: -1 = default, 0..14 = one of the usual buttons (see ExtraButtons).</summary>
-    public int ExtraLeftBack { get; init; } = -1;
-    public int ExtraRightBack { get; init; } = -1;
-    public int ExtraLeftFn { get; init; } = -1;
-    public int ExtraRightFn { get; init; } = -1;
-    public int ExtraTouchpad { get; init; } = -1;
-    [System.Text.Json.Serialization.JsonIgnore] public ExtraButtons Extras => new(ExtraLeftBack, ExtraRightBack, ExtraLeftFn, ExtraRightFn, ExtraTouchpad);
-    /// <summary>Priority of the input loop: 0 = maximum (time critical), 1 = high, 2 = normal (same as a game; the loop never takes a core from it).</summary>
-    public int InputPriority { get; init; } = 2;
-    /// <summary>How the input loop waits between two reads: 0 balanced (default), 1 performance, 2 expert (see LoopMode).</summary>
-    public int PerfMode { get; init; } = 0;
-    /// <summary>With a fixed output rate, button presses and releases are sent at once instead of waiting for the next slot (sticks and triggers keep the rate).</summary>
-    public bool ButtonsImmediate { get; init; } = false;
-    /// <summary>Settings schema version, used to migrate old defaults once.</summary>
-    public int SettingsVersion { get; init; } = 0;
-    /// <summary>Advanced mode shows the outer dead zone, per-axis gains, custom curves and the whole Performance section. Existing users keep everything visible.</summary>
-    public bool AdvancedMode { get; init; } = false;
+    public bool AcceptedDriverNotice { get; init; } = false;
+}
+
+/// <summary>The physical pad: which one, how it is read.</summary>
+public sealed record PadSettings
+{
+    public PadSignature? LastPad { get; init; }
+    public string LastProfile { get; init; } = "preset:native";
+    public bool AutoConnect { get; init; } = true;
     public string SourceMode { get; init; } = "auto";
-    /// <summary>Folder where the user unpacked HIDUSBF (not bundled: it has no redistribution licence).</summary>
     public string HidUsbfPath { get; init; } = "";
+}
+
+/// <summary>Hiding the physical pad from games (HidHide).</summary>
+public sealed record HidingSettings
+{
+    public bool HideSource { get; init; } = true;
+    /// <summary>Keep the pad hidden between launches (the XInput case that needs a reboot to hide).</summary>
+    public bool PersistentHide { get; init; } = false;
+    public bool RestoreOnExit { get; init; } = true;
+}
+
+/// <summary>The pad games see: its type, rumble forwarding, and where the extra buttons go (-1 = default, 0..14 = a usual button, see ExtraButtons).</summary>
+public sealed record VirtualPadSettings
+{
+    public string Type { get; init; } = "xbox360";
+    public bool ForwardRumble { get; init; } = true;
+    public int LeftBack { get; init; } = -1;
+    public int RightBack { get; init; } = -1;
+    public int LeftFn { get; init; } = -1;
+    public int RightFn { get; init; } = -1;
+    public int Touchpad { get; init; } = -1;
+}
+
+/// <summary>Everything that trades CPU, latency or risk for rate.</summary>
+public sealed record PerformanceSettings
+{
+    /// <summary>0 maximum, 1 high, 2 normal.</summary>
+    public int InputPriority { get; init; } = 2;
+    public int PerfMode { get; init; } = 0;
+    public bool ButtonsImmediate { get; init; } = false;
+    public bool LowLatencyPower { get; init; } = false;
+    public bool DriverBoost { get; init; } = false;
+    public bool PreferredCore { get; init; } = false;
+    public bool SdlPumpThread { get; init; } = false;
+}
+
+public sealed record DiagnosticsSettings
+{
+    public bool AutoReport { get; init; } = false;
+}
+
+/// <summary>Application settings, saved by theme since version 6 (General, Pad, Hiding, Virtual, Performance, Diagnostics). The flat properties below
+/// (marked LegacyFlat) are shortcuts to the group fields: code can keep writing <c>s with { HideSource = false }</c>, and files from version 5 or older,
+/// which were flat, load through them.</summary>
+public sealed record AppSettings
+{
+    public int SettingsVersion { get; init; } = 0;
+    public GeneralSettings General { get; init; } = new();
+    public PadSettings Pad { get; init; } = new();
+    public HidingSettings Hiding { get; init; } = new();
+    public VirtualPadSettings Virtual { get; init; } = new();
+    public PerformanceSettings Performance { get; init; } = new();
+    public DiagnosticsSettings Diagnostics { get; init; } = new();
+
+    // ---- flat shortcuts (never written to the file) ----
+    [LegacyFlat] public string Language { get => General.Language; init => General = General with { Language = value }; }
+    [LegacyFlat] public bool AdvancedMode { get => General.AdvancedMode; init => General = General with { AdvancedMode = value }; }
+    [LegacyFlat] public bool StartWithWindows { get => General.StartWithWindows; init => General = General with { StartWithWindows = value }; }
+    [LegacyFlat] public bool StartupAsked { get => General.StartupAsked; init => General = General with { StartupAsked = value }; }
+    [LegacyFlat] public bool CloseToTray { get => General.CloseToTray; init => General = General with { CloseToTray = value }; }
+    [LegacyFlat] public bool TrayHintShown { get => General.TrayHintShown; init => General = General with { TrayHintShown = value }; }
+    [LegacyFlat] public bool FirstRunDone { get => General.FirstRunDone; init => General = General with { FirstRunDone = value }; }
+    [LegacyFlat] public bool AcceptedDriverNotice { get => General.AcceptedDriverNotice; init => General = General with { AcceptedDriverNotice = value }; }
+    [LegacyFlat] public PadSignature? LastPad { get => Pad.LastPad; init => Pad = Pad with { LastPad = value }; }
+    [LegacyFlat] public string LastProfile { get => Pad.LastProfile; init => Pad = Pad with { LastProfile = value }; }
+    [LegacyFlat] public bool AutoConnect { get => Pad.AutoConnect; init => Pad = Pad with { AutoConnect = value }; }
+    [LegacyFlat] public string SourceMode { get => Pad.SourceMode; init => Pad = Pad with { SourceMode = value }; }
+    [LegacyFlat] public string HidUsbfPath { get => Pad.HidUsbfPath; init => Pad = Pad with { HidUsbfPath = value }; }
+    [LegacyFlat] public bool HideSource { get => Hiding.HideSource; init => Hiding = Hiding with { HideSource = value }; }
+    [LegacyFlat] public bool PersistentHide { get => Hiding.PersistentHide; init => Hiding = Hiding with { PersistentHide = value }; }
+    [LegacyFlat] public bool RestoreOnExit { get => Hiding.RestoreOnExit; init => Hiding = Hiding with { RestoreOnExit = value }; }
+    [LegacyFlat] public string VirtualPad { get => Virtual.Type; init => Virtual = Virtual with { Type = value }; }
+    [LegacyFlat] public bool ForwardRumble { get => Virtual.ForwardRumble; init => Virtual = Virtual with { ForwardRumble = value }; }
+    [LegacyFlat] public int ExtraLeftBack { get => Virtual.LeftBack; init => Virtual = Virtual with { LeftBack = value }; }
+    [LegacyFlat] public int ExtraRightBack { get => Virtual.RightBack; init => Virtual = Virtual with { RightBack = value }; }
+    [LegacyFlat] public int ExtraLeftFn { get => Virtual.LeftFn; init => Virtual = Virtual with { LeftFn = value }; }
+    [LegacyFlat] public int ExtraRightFn { get => Virtual.RightFn; init => Virtual = Virtual with { RightFn = value }; }
+    [LegacyFlat] public int ExtraTouchpad { get => Virtual.Touchpad; init => Virtual = Virtual with { Touchpad = value }; }
+    [LegacyFlat] public int InputPriority { get => Performance.InputPriority; init => Performance = Performance with { InputPriority = value }; }
+    [LegacyFlat] public int PerfMode { get => Performance.PerfMode; init => Performance = Performance with { PerfMode = value }; }
+    [LegacyFlat] public bool ButtonsImmediate { get => Performance.ButtonsImmediate; init => Performance = Performance with { ButtonsImmediate = value }; }
+    [LegacyFlat] public bool LowLatencyPower { get => Performance.LowLatencyPower; init => Performance = Performance with { LowLatencyPower = value }; }
+    [LegacyFlat] public bool DriverBoost { get => Performance.DriverBoost; init => Performance = Performance with { DriverBoost = value }; }
+    [LegacyFlat] public bool PreferredCore { get => Performance.PreferredCore; init => Performance = Performance with { PreferredCore = value }; }
+    [LegacyFlat] public bool SdlPumpThread { get => Performance.SdlPumpThread; init => Performance = Performance with { SdlPumpThread = value }; }
+    [LegacyFlat] public bool AutoReport { get => Diagnostics.AutoReport; init => Diagnostics = Diagnostics with { AutoReport = value }; }
+    [System.Text.Json.Serialization.JsonIgnore] public ExtraButtons Extras => new(ExtraLeftBack, ExtraRightBack, ExtraLeftFn, ExtraRightFn, ExtraTouchpad);
+
+    /// <summary>Writing options: the flat shortcuts are left out, only the groups go to the file.</summary>
+    static readonly System.Text.Json.JsonSerializerOptions WriteOptions = new(Json.Options)
+    {
+        TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
+        {
+            Modifiers =
+            {
+                ti => { foreach (var prop in ti.Properties) if (prop.AttributeProvider?.IsDefined(typeof(LegacyFlatAttribute), false) == true) prop.ShouldSerialize = (_, _) => false; }
+            }
+        }
+    };
+    /// <summary>The settings as they are written to the file (groups only).</summary>
+    public string ToJson() => System.Text.Json.JsonSerializer.Serialize(this with { SettingsVersion = CurrentVersion }, WriteOptions);
 
     public static AppSettings Load(string? path = null)
     {
@@ -130,7 +202,7 @@ public sealed record AppSettings
     }
 
     /// <summary>0.6.4 and earlier forced the CPU-awake power tuning on for everyone; it is now opt-in, so old files are reset once.</summary>
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;      // 6: settings saved by theme (groups); older flat files load through the LegacyFlat shortcuts
 
     /// <summary>v3: the CPU-awake power tuning became opt-in (0.6.4 and earlier forced it on). v4: the input loop priority default is now Normal
     /// (0.8.2 shipped with Maximum and nobody had chosen it on purpose yet).</summary>
@@ -148,7 +220,7 @@ public sealed record AppSettings
         path ??= AppPaths.SettingsFile;
         try
         {
-            AtomicFile.WriteAllText(path, Json.Serialize(this with { SettingsVersion = CurrentVersion }));
+            AtomicFile.WriteAllText(path, ToJson());
         }
         catch { /* settings are non-critical */ }
     }

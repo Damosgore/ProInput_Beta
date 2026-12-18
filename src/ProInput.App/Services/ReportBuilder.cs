@@ -18,7 +18,7 @@ internal static class ReportBuilder
                 ("Pad", $"Current {b.Current}\nState {snap.State}  Virtual {snap.Virtual}  Error '{snap.Error}'\nDevices:\n" + string.Join("\n", b.Devices.Select(d => "  " + d + "  " + d.Path))),
                 ("Engine", EngineStats(b) + "\nSession journal: " + (SessionJournal.Load() is { } j ? $"{j.Phase}, pending [{string.Join(", ", j.Pending)}]" : "none")),
                 ("Loop and system", loop),
-                ("Settings", Json.Serialize(session.Settings)),
+                ("Settings", session.Settings.ToJson()),
                 ("HidHide", hh + "\nOwned changes file: " + HidHideService.HasOwnedChanges),
                 ("PnP nodes", string.IsNullOrEmpty(HidHideService.LastPnpDump) ? "(not scanned yet)" : HidHideService.LastPnpDump),
                 ("HIDMaestro", $"Driver installed: {Components.IsHidMaestroDriverInstalled()}  Version {Components.HidMaestroVersion()}"),

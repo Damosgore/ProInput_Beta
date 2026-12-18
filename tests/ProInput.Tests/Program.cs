@@ -1018,5 +1018,26 @@ Test("generic XInput identity: the slot's real VID/PID is hidden instead", () =>
     True(PadIdentity.FromXInput(generic, 0, 0) == null && PadIdentity.FromXInput(generic, 0x045E, 0x02FF) == null, "nothing usable");
     True(PadIdentity.FromXInput(generic, 0x045E, 0x028E) == null, "never ProInput's own virtual Xbox 360 pad");
 });
+Test("settings v6: saved by theme, flat files from v5 still load", () =>
+{
+    var s = new AppSettings() with { HideSource = false, VirtualPad = "ds4", ExtraLeftBack = 3, InputPriority = 1, AutoReport = true, Language = "fr", LastPad = new PadSignature(0x37D7, 0x2814, "x") };
+    True(!s.Hiding.HideSource && s.Virtual.Type == "ds4" && s.Virtual.LeftBack == 3 && s.Performance.InputPriority == 1 && s.Diagnostics.AutoReport && s.General.Language == "fr" && s.Pad.LastPad!.Pid == 0x2814, "flat shortcuts write the groups");
+    True(new AppSettings().Hiding.HideSource && new AppSettings().HideSource && new AppSettings().Virtual.Type == "xbox360" && new AppSettings().InputPriority == 2, "defaults unchanged");
+    string json = s.ToJson();
+    True(json.Contains("\"Hiding\"") && json.Contains("\"Virtual\"") && json.Contains("\"Performance\"") && json.Contains("\"SettingsVersion\": 6"), "groups written");
+    True(!json.Contains("\"HideSource\": false,\n  \"") && !System.Text.RegularExpressions.Regex.IsMatch(json, "^  \"(HideSource|VirtualPad|ExtraLeftBack|InputPriority|Language)\"", System.Text.RegularExpressions.RegexOptions.Multiline), "no flat key at the top level");
+    var back = Json.Deserialize<AppSettings>(json)!;
+    True(back == (s with { SettingsVersion = 6 }), "round trip");
+    // a version 5 file (flat)
+    string v5 = "{ \"Language\": \"en\", \"HideSource\": false, \"VirtualPad\": \"dualsense\", \"ExtraTouchpad\": 6, \"InputPriority\": 0, \"PerfMode\": 1, \"AutoReport\": true, \"SdlPumpThread\": true,"
+        + " \"LastPad\": { \"Vid\": 13623, \"Pid\": 4294, \"Name\": \"G7\" }, \"FirstRunDone\": true, \"AdvancedMode\": true, \"SettingsVersion\": 5 }";
+    var path = Path.Combine(Path.GetTempPath(), "pi-v5-" + Guid.NewGuid().ToString("N") + ".json"); File.WriteAllText(path, v5);
+    var l = AppSettings.Load(path); File.Delete(path);
+    True(l.General.Language == "en" && !l.Hiding.HideSource && l.Virtual.Type == "dualsense" && l.Virtual.Touchpad == 6 && l.Performance.InputPriority == 0 && l.Performance.PerfMode == 1
+        && l.Diagnostics.AutoReport && l.Performance.SdlPumpThread && l.Pad.LastPad is { Pid: 4294 } && l.General.AdvancedMode && l.SettingsVersion == 6, "v5 file migrated");
+    True(l.InputPriority == 0, "a v5 file keeps a priority chosen on purpose (the v4 reset applies only below 4)");
+    var tmp = Path.Combine(Path.GetTempPath(), "pi-v6-" + Guid.NewGuid().ToString("N") + ".json"); l.Save(tmp);
+    var again = AppSettings.Load(tmp); File.Delete(tmp); True(again == l, "saved and reloaded identically");
+});
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;
