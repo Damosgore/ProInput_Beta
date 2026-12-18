@@ -13,7 +13,7 @@ ArchitecturesAllowed=x64compatible
 OutputDir=..\dist
 OutputBaseFilename=ProInput-Setup-{#AppVer}
 Compression=lzma2
-SetupIconFile=..\src\RLInputLab.App\Assets\ProInput.ico
+SetupIconFile=..\src\ProInput.App\Assets\ProInput.ico
 UninstallDisplayIcon={app}\ProInput.exe
 CloseApplications=force
 RestartApplications=no
@@ -31,6 +31,8 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\ProInput.exe"; Tasks: desktop
 Name: "desktop"; Description: "{cm:CreateDesktopIcon}"
 [InstallDelete]
 Type: files; Name: "{app}\RLInputLab.exe"
+Type: files; Name: "{app}\RLInputLab.Core.dll"
+Type: files; Name: "{app}\RLInputLab.Core.pdb"
 Type: files; Name: "{autodesktop}\RL Input Lab.lnk"
 [UninstallRun]
 Filename: "schtasks.exe"; Parameters: "/Delete /TN ProInput /F"; Flags: runhidden; RunOnceId: "DelTask"

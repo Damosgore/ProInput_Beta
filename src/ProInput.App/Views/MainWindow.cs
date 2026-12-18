@@ -1,0 +1,347 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+namespace ProInput;
+
+internal sealed class MainWindow : Window
+{
+    readonly Session session;
+    readonly ComboBox padCombo = new() { MinWidth = 280, Margin = new Thickness(0, 0, 8, 0) };
+    readonly TextBlock stateText = Ui.Label("", 13, true, Ui.Muted, false), profileText = Ui.Label("", 12, false, Ui.Muted, false), toastText = Ui.Label("", 14, true, Ui.Warn);
+    readonly Border content = new() { Padding = new Thickness(20, 16, 12, 12) };
+    readonly StackPanel nav = new() { Margin = new Thickness(8, 12, 8, 8) };
+    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    Button startStop = null!, refresh = null!;
+    readonly List<(string Key, Func<UIElement> Make, Button Btn)> pages = [];
+    readonly Dictionary<string, UIElement> cache = [];
+    string current = "home";
+    Device[] lastDevices = [];
+    int tickCount; bool updatingCombo, closing, quitting, manualStop, autoBusy;
+    int autoFails; Tray? tray;
+    public bool Quitting => quitting;
+
+    public MainWindow(Session s)
+    {
+        session = s;
+        Width = 1020; Height = 760; MinWidth = 720; MinHeight = 520;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Background = Ui.Bg; Foreground = Ui.Text;
+        BuildShell();
+        session.Changed += () => Dispatcher.BeginInvoke(RefreshHeader);
+        session.ProfileRejected += _ => Dispatcher.BeginInvoke(() => Toast("▲ " + Loc.T("tune.rejected")));
+        session.SaveFailed += err => Dispatcher.BeginInvoke(() => Toast(err == null ? "" : "▲ " + Loc.T("dash.saveerror", err)));
+        timer.Tick += (_, _) => OnTick(); timer.Start();
+        Closing += OnClosing;
+        tray = new Tray(ShowFromTray, RequestQuit);
+        session.Changed += () => Dispatcher.BeginInvoke(() => tray?.Refresh(session.Bridge.Snapshot.Virtual));
+    }
+
+    /// <summary>Scans the pads and, when plug-and-play applies, starts the virtual pad. Called once at launch (the window may stay hidden).</summary>
+    public async Task InitAsync()
+    {
+        await session.Bridge.Scan(); SyncDevices(true);
+        if (session.RecoveryNotice is { } notice) { if (IsVisible) Ui.Error(notice); else tray?.Balloon(notice); }
+        if (IsVisible && !session.Settings.FirstRunDone && session.Settings.LastPad == null && !session.Settings.AcceptedDriverNotice) _ = Dispatcher.BeginInvoke(OpenWizard);   // new user: offer the guided setup once
+        await TryAutoActivateAsync();
+    }
+
+    /// <summary>First-launch assistant (also reachable from the home page). Cancelling is always possible and it can be run again at any time.</summary>
+    void OpenWizard()
+    {
+        if (session.Busy) return;
+        session.SaveSettings(x => x with { FirstRunDone = true });
+        new WizardWindow(session) { Owner = this }.ShowDialog();
+        _ = RescanAsync(); RefreshHeader();
+        if (cache.TryGetValue("home", out var h)) ((HomePage)h).Refresh();
+    }
+
+    public void ShowFromTray()
+    {
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate(); Topmost = true; Topmost = false; Focus();
+    }
+
+    public void RequestQuit() { quitting = true; Close(); }
+
+    /// <summary>Plug and play: the app has been activated by hand once (driver accepted), so from then on a known pad starts the virtual pad by itself.</summary>
+    async Task TryAutoActivateAsync()
+    {
+        if (autoBusy || session.Busy || manualStop || !session.Settings.AutoConnect || session.Bridge.Snapshot.Virtual || autoFails >= 2) return;
+        if (!session.Settings.AcceptedDriverNotice || session.Settings.LastPad is not { } sig || !Admin.IsElevated() || !Components.IsHidMaestroDriverInstalled()) return;
+        var d = lastDevices.Where(x => x.Signature.Score(sig) >= 10).OrderByDescending(x => x.Signature.Score(sig)).FirstOrDefault();
+        if (d == null) return;
+        autoBusy = true;
+        try
+        {
+            Log.Info("Auto-activate: " + d.Signature.Name);
+            var r = await session.ActivateAsync(d);
+            if (!session.Bridge.Snapshot.Virtual) { autoFails++; Log.Warn("Auto-activate did not start the virtual pad"); }
+            else
+            {
+                autoFails = 0;
+                if (r.Verdict == VisibilityVerdict.StillVisible) Toast(Loc.T("diag.still"));
+                else if (r.Verdict == VisibilityVerdict.Unknown) Toast(Loc.T("diag.unknown"));
+                if (!session.Settings.StartupAsked) { AskStartup(); }
+            }
+        }
+        catch (Exception e)
+        {
+            autoFails++; Log.Warn("Auto-activate failed: " + e.Message);
+            try { await session.Bridge.StopVirtual(); } catch (Exception stopError) { Log.Handled("Stopping the virtual pad", stopError); }
+        }
+        finally { autoBusy = false; RefreshHeader(); }
+    }
+
+    /// <summary>One-time question after the first working activation.</summary>
+    void AskStartup()
+    {
+        session.SaveSettings(x => x with { StartupAsked = true });
+        if (!IsVisible) return;
+        if (!Ui.Confirm(Loc.T("msg.askstartup"))) return;
+        _ = EnableStartupAsync();
+    }
+
+    async Task EnableStartupAsync()
+    {
+        try { await Startup.SetAsync(true); session.SaveSettings(x => x with { StartWithWindows = true }); Toast(Loc.T("msg.startup_on")); }
+        catch (Exception e) { Log.Warn("Startup task: " + e.Message); Ui.Error(e.Message); }
+    }
+
+    void BuildShell()
+    {
+        Title = Loc.T("app.title") + " " + AppPaths.Version;
+        var root = new DockPanel();
+
+        System.Windows.Automation.AutomationProperties.SetName(padCombo, Loc.T("pad.select"));
+        // header
+        refresh = Ui.Btn("⟳", (_, _) => _ = RescanAsync()); refresh.ToolTip = Loc.T("pad.rescan"); refresh.Padding = new Thickness(10, 6, 10, 6);
+        startStop = Ui.Btn(Loc.T("btn.start"), async (_, _) => await ToggleAsync(), true, 120);
+        startStop.Margin = new Thickness(12, 0, 0, 0);
+        var info = Ui.Stack(stateText, profileText);
+        var header = new Grid { Margin = new Thickness(16, 10, 16, 10) };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition());
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var left = Ui.Row(padCombo, refresh); SetCol(left, 0);
+        SetCol(info, 2); info.Margin = new Thickness(8, 0, 8, 0); info.VerticalAlignment = VerticalAlignment.Center;
+        SetCol(startStop, 3);
+        header.Children.Add(left); header.Children.Add(info); header.Children.Add(startStop);
+        var hb = new Border { Background = Ui.Panel, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = header };
+        DockPanel.SetDock(hb, Dock.Top); root.Children.Add(hb);
+
+        // toast bar
+        toastText.Margin = new Thickness(20, 4, 20, 4);
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(toastText, System.Windows.Automation.AutomationLiveSetting.Polite);   // important messages are announced; the 30 Hz view never is
+        DockPanel.SetDock(toastText, Dock.Bottom); root.Children.Add(toastText);
+
+        // nav
+        pages.Clear(); cache.Clear(); nav.Children.Clear();
+        void Add(string key, string icon, Func<UIElement> make)
+        {
+            var b = new Button { Content = $"{icon}  {Loc.T("nav." + key)}", HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 4), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Ui.Text, MinWidth = 168, Cursor = System.Windows.Input.Cursors.Hand };
+            b.Click += (_, _) => Navigate(key);
+            nav.Children.Add(b); pages.Add((key, make, b));
+        }
+        Add("home", "⌂", () => new HomePage(session, Toast, ToggleAsync, Navigate, OpenWizard));
+        Add("tuning", "🎚", () => new TuningPage(session));
+        Add("calibration", "◎", () => new CalibrationPage(session));
+        Add("profiles", "☰", () => new ProfilesPage(session, p => { if (cache.TryGetValue("tuning", out var t)) ((TuningPage)t).LoadFromProfile(p); RefreshHeader(); }));
+        Add("measure", "⏱", () => new MeasurePage(session));
+        Add("diag", "✚", () => new DiagPage(session));
+        Add("settings", "⚙", () => new SettingsPage(session, OnLanguageChanged, OpenWizard));
+        var navBorder = new Border { Background = Ui.Panel, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = nav };
+        DockPanel.SetDock(navBorder, Dock.Left); root.Children.Add(navBorder);
+
+        root.Children.Add(content);
+        Content = root;
+
+        padCombo.SelectionChanged -= PadChanged; padCombo.SelectionChanged += PadChanged;
+        Navigate(current); RefreshHeader(); SyncDevices(true);
+    }
+
+    static void SetCol(UIElement e, int c) => Grid.SetColumn(e, c);
+
+    void Navigate(string key)
+    {
+        current = key;
+        var p = pages.First(x => x.Key == key);
+        if (!cache.TryGetValue(key, out var page)) cache[key] = page = p.Make();
+        content.Child = page;
+        foreach (var x in pages) { bool on = x.Key == key; x.Btn.Background = on ? Ui.AccentDark : Brushes.Transparent; x.Btn.Foreground = on ? Ui.Accent : Ui.Text; }
+        if (page is HomePage h) { h.Refresh(); h.Tick(session.Bridge.Snapshot); }
+    }
+
+    void OnLanguageChanged(string code)
+    {
+        Loc.Instance.Language = code;
+        BuildShell();            // pages are rebuilt lazily with the new language
+        Navigate("settings");
+    }
+
+    void Toast(string msg) { toastText.Text = msg; }
+
+    void RefreshHeader()
+    {
+        if (closing) return;
+        var snap = session.Bridge.Snapshot;
+        string key = session.Busy ? "state.starting" : snap.State switch
+        {
+            BridgeState.Active => "state.active", BridgeState.Preview => "state.preview", BridgeState.Starting => "state.starting",
+            BridgeState.Disconnected => "state.disconnected", _ => "state.idle",
+        };
+        stateText.Text = (snap.State == BridgeState.Active ? "● " : snap.State is BridgeState.Disconnected or BridgeState.Error ? "✖ " : "○ ") + Loc.T(key);     // a symbol as well as a colour
+        stateText.Foreground = snap.State == BridgeState.Active ? Ui.Ok : snap.State is BridgeState.Disconnected or BridgeState.Error ? Ui.Err : Ui.Muted;
+        profileText.Text = session.ActiveName + (session.Dirty ? "  ● " + Loc.T("prof.modified") : "");
+        bool active = snap.Virtual;
+        startStop.Content = Loc.T(active ? "btn.stop" : "btn.start");
+        startStop.IsEnabled = !session.Busy && (active || padCombo.SelectedItem != null);
+        padCombo.IsEnabled = !session.Busy && !active; refresh.IsEnabled = !session.Busy;
+    }
+
+    async Task RescanThenAutoAsync()
+    {
+        await RescanAsync();
+        if (lastDevices.Length == 0) { manualStop = false; autoFails = 0; }      // pad unplugged: the next plug-in starts fresh
+        await TryAutoActivateAsync();
+    }
+
+    async Task RescanAsync() { await session.Bridge.Scan(); SyncDevices(false); }
+
+    void SyncDevices(bool autoSelect)
+    {
+        var devs = session.Bridge.Devices.Where(d => !d.LooksVirtual).ToArray();
+        if (devs.SequenceEqual(lastDevices) && !autoSelect) return;
+        lastDevices = devs;
+        var prev = padCombo.SelectedItem as Device;
+        updatingCombo = true;
+        try
+        {
+            padCombo.Items.Clear();
+            foreach (var d in devs) padCombo.Items.Add(d);
+            if (devs.Length == 0) { padCombo.Items.Add(Loc.T("pad.none")); padCombo.SelectedIndex = 0; padCombo.IsEnabled = false; }
+            else
+            {
+                Device? pick = prev != null ? devs.FirstOrDefault(d => d.Id == prev.Id) : null;
+                if (pick == null && session.Settings.LastPad is { } sig)
+                {
+                    var best = devs.OrderByDescending(d => d.Signature.Score(sig)).First();
+                    if (best.Signature.Score(sig) > 0) pick = best;
+                }
+                padCombo.SelectedItem = pick ?? devs[0];
+            }
+        }
+        finally { updatingCombo = false; }
+        RefreshHeader();
+        _ = PreviewSelectedAsync();
+    }
+
+    async void PadChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (updatingCombo || session.Busy) return;
+        await PreviewSelectedAsync();
+    }
+
+    /// <summary>Opens the selected pad for live preview (no virtual output yet).</summary>
+    async Task PreviewSelectedAsync()
+    {
+        if (padCombo.SelectedItem is not Device d || session.Bridge.Snapshot.Virtual || session.Busy) return;
+        try { await session.Bridge.Open(d.Id); } catch (Exception e) { Log.Warn("Preview open: " + e.Message); }
+        RefreshHeader();
+    }
+
+    async Task ToggleAsync()
+    {
+        if (session.Busy) return;
+        try
+        {
+            if (session.Bridge.Snapshot.Virtual) { manualStop = true; await session.DeactivateAsync(); Toast(""); return; }
+            if (padCombo.SelectedItem is not Device d) return;
+            if (!Admin.IsElevated()) { Ui.Error(Loc.T("state.needadmin")); return; }
+            if (d.LooksVirtual) { Ui.Error(Loc.T("msg.wrongsrc")); return; }
+            if (!session.Settings.AcceptedDriverNotice && !Components.IsHidMaestroDriverInstalled())
+            {
+                if (!Ui.Confirm(Loc.T("msg.confirmdriver"))) return;
+            }
+            session.SaveSettings(x => x with { AcceptedDriverNotice = true, LastPad = d.Signature });
+            var progress = new Progress<string>(k => Toast(Loc.T(k)));
+            manualStop = false; autoFails = 0;
+            var r = await session.ActivateAsync(d, progress);
+            if (r.Warnings.Contains("msg.pad_reboot") && !session.Bridge.Snapshot.Connected) { Ui.Info(Loc.T("msg.pad_reboot")); await RescanAsync(); return; }
+            var notes = r.Warnings.Select(k => Loc.T(k)).ToList();
+            if (r.Hidden > 0) notes.Add(Loc.T("msg.hidden_ok", r.Hidden));
+            Toast(string.Join("  ", notes));
+            if (session.Bridge.Snapshot.Virtual && !session.Settings.StartupAsked && r.Verdict != VisibilityVerdict.StillVisible) AskStartup();
+            if (r.Verdict == VisibilityVerdict.Ok) Toast(Loc.T("diag.ok") + "  " + string.Join("  ", notes));
+            else if (r.Verdict == VisibilityVerdict.StillVisible)
+            {
+                Toast(Loc.T("diag.still"));
+                if (r.Warnings.Contains("msg.persist_reboot")) Ui.Info(Loc.T("msg.persist_reboot"));
+                else Navigate("diag");
+            }
+            else if (r.Verdict == VisibilityVerdict.Unknown) Toast(Loc.T("diag.unknown"));
+        }
+        catch (Exception e)
+        {
+            Log.Error("Activate", e); Ui.Error(e.Message);
+            try { await session.Bridge.StopVirtual(); } catch (Exception stopError) { Log.Handled("Stopping the virtual pad", stopError); }
+        }
+        RefreshHeader();
+    }
+
+    void OnTick()
+    {
+        var s = session.Bridge.Snapshot;
+        if (++tickCount % 60 == 0 && !session.Busy && !s.Virtual) _ = RescanThenAutoAsync();     // hot-plug, ~2 s
+        if (tickCount % 30 == 0) session.FlushCurrent();
+        bool uiIdle = !IsVisible || WindowState == WindowState.Minimized;        // hidden in the tray OR minimised: WPF still reports a minimised window as visible
+        session.Bridge.Background = uiIdle;
+        if (s.State == BridgeState.Disconnected && tickCount % 30 == 0 && PowerTuning.IsApplied) _ = PowerTuning.RestoreAsync();   // the pad is gone: give the power plan back
+        if (uiIdle) return;              // hidden or minimised: no UI work at all (the input engine keeps running)
+        if (tickCount % 15 == 0) RefreshHeader();
+        if (!IsActive && s.Virtual && tickCount % 3 != 0) return;      // visible but another window (the game) has the focus: ~10 Hz instead of 30 Hz
+        if (session.Busy) return;      // activation / latency test: keep the UI thread (and the GC) quiet
+        if (!cache.TryGetValue(current, out var page)) return;
+        switch (page)
+        {
+            case HomePage h: if (tickCount % 8 == 0) h.Tick(s); break;
+            case TuningPage t: t.Tick(s); break;
+            case CalibrationPage c: c.Tick(s); break;
+            case MeasurePage m: m.Tick(s); break;
+        }
+        if (cache.TryGetValue("calibration", out var cp) && current != "calibration") ((CalibrationPage)cp).Tick(s);   // keeps a running calibration alive
+    }
+
+    async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (closing) return;
+        Log.Info($"Window closing: quitting={quitting}, closeToTray={session.Settings.CloseToTray}, tray={(tray != null)}");
+        if (!quitting && session.Settings.CloseToTray && tray != null)
+        {
+            e.Cancel = true;
+            try { session.FlushCurrent(); } catch (Exception ex) { Log.Warn("Flush: " + ex.Message); }
+            _ = Dispatcher.BeginInvoke((Action)(() =>
+            {   // hide after the Closing event has fully unwound
+                try { Hide(); } catch (Exception ex) { Log.Warn("Hide: " + ex.Message); }
+                try
+                {
+                    if (!session.Settings.TrayHintShown) { session.SaveSettings(x => x with { TrayHintShown = true }); tray?.Balloon(Loc.T("tray.hint")); }
+                }
+                catch (Exception ex) { Log.Warn("Tray hint: " + ex.Message); }
+            }));
+            return;
+        }
+        e.Cancel = true; closing = true; session.FlushCurrent(); tray?.Dispose(); tray = null; timer.Stop(); IsEnabled = false;
+        try
+        {
+            await PowerTuning.RestoreAsync();
+            if (session.Bridge.Snapshot.Virtual) await session.DeactivateAsync(wait: true);
+            else await session.ReleasePadAsync();
+        }
+        catch (Exception ex) { Log.Error("Shutdown", ex); }
+        session.Dispose();
+        Application.Current.Shutdown();
+    }
+}
