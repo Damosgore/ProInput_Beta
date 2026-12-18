@@ -1,4 +1,4 @@
-# ProInput 0.11.1
+# ProInput 0.12.0
 
 **FR** — Logiciel Windows pour personnaliser une manette (zones mortes, courbes, résolution 6–12 bits ou native, gains, calibration, cadence de sortie) et l'envoyer aux jeux comme une manette Xbox 360 virtuelle, en masquant la manette réelle (HidHide) pour éviter le double input.
 **EN** — Windows tool to customize a gamepad (dead zones, curves, 6–12 bit or native resolution, gains, calibration, output rate) and expose it to games as a virtual Xbox 360 pad, hiding the real one (HidHide) to avoid double input.
@@ -27,6 +27,16 @@
 - Mode simple / avancé (Paramètres ou haut de la page Réglages) : les réglages masqués gardent leurs valeurs. / Simple and advanced modes: hidden settings keep their values.
 - Chaque curseur a une case de saisie (virgule ou point, Entrée pour valider).
 - Diagnostic → rapport : aperçu avant enregistrement ; anonymisé par défaut, détaillé et profil sur demande.
+
+## Lot B : remaniement du code / Code restructuring (0.12.0)
+
+**FR** — Aucun changement de fonctionnement visible.
+- Projets, dossiers et espace de noms renommés de RLInputLab en **ProInput** (`src/ProInput.Core`, `src/ProInput.App`, `tests/ProInput.Tests`). Le dossier de données (`%LOCALAPPDATA%\RLInputLab`) et le verrou d'instance unique gardent leur ancien nom : les réglages, profils et journaux sont conservés.
+- `Bridge.cs` et `Session.cs` découpés par thème (source, manette virtuelle, vibration, boucle ; profils, activation, HidHide).
+- Réglages enregistrés par thème (version 6 : General, Pad, Hiding, Virtual, Performance, Diagnostics). Un fichier de réglages d'une version précédente est converti automatiquement. Revenir à une version antérieure à 0.12.0 remettrait les réglages par défaut (les profils ne sont pas concernés).
+- Compilation automatique : actions GitHub à jour (Node.js 24).
+
+**EN** — No visible behaviour change: projects and namespace renamed to ProInput (data folder and single-instance mutex keep their old name), Bridge/Session split by theme, settings saved by theme (v6, older files converted automatically; going back to a version before 0.12.0 resets the settings, not the profiles), CI actions updated.
 
 ## Masquage des manettes vues comme « Xbox générique » / Generic Xbox identity (0.11.1)
 
