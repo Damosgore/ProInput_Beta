@@ -53,9 +53,14 @@ Chaque envoi sur GitHub est compilé et testé sur Windows (`.github/workflows/b
 
 ## Bon à savoir / Good to know
 
-- Les règlements de certaines compétitions encadrent les logiciels qui modifient les entrées : vérifiez-les avant de jouer en tournoi. / Some competitions regulate input-altering software: check their rules before playing in a tournament.
 - Les mesures de latence de ProInput sont son coût interne, pas la latence de bout en bout. / ProInput's latency figures are its internal cost, not end-to-end latency.
 - HIDUSBF (overclocking USB) n'est pas fourni : ProInput lance seulement la copie téléchargée par l'utilisateur. / HIDUSBF is not included.
+
+## Compétition et anti-triche / Competition and anti-cheat
+
+> **FR** — ProInput ne contient ni macro, ni turbo, ni aucune automatisation d'entrée : il ne fait que transformer ce que vous faites avec votre manette (zones mortes, courbes, résolution, calibration). Il a été conçu pour respecter le règlement d'Epic Games pour Rocket League, mais il **n'est ni approuvé ni reconnu officiellement** par Epic Games ou Psyonix. Je ne peux donc pas garantir que son utilisation soit autorisée en compétition, ni qu'il ne sera pas interdit ou détecté par Easy Anti-Cheat si le règlement ou l'anti-triche évoluent. Vérifiez le règlement de chaque compétition ; vous utilisez ProInput sous votre propre responsabilité.
+>
+> **EN** — ProInput contains no macro, no turbo and no input automation of any kind: it only transforms what you do with your controller (dead zones, curves, resolution, calibration). It was designed to follow Epic Games' rules for Rocket League, but it is **not officially approved or endorsed** by Epic Games or Psyonix. I therefore cannot guarantee that its use is allowed in competition, nor that it will not be banned or detected by Easy Anti-Cheat if the rules or the anti-cheat change. Check the rules of each competition; you use ProInput at your own risk.
 
 ## Licence / License
 
