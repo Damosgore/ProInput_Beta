@@ -22,7 +22,8 @@ internal sealed class SettingsPage : Grid
             try { System.Diagnostics.Process.Start("explorer.exe", dir); } catch (Exception e) { Ui.Error(e.Message); }
         });
 
-        var about = Ui.Label($"ProInput {AppPaths.Version}\nSDL3 (zlib) · HIDMaestro (MIT) · HidHide (MIT)", 12, false, Ui.Muted);
+        var about = Ui.Label($"ProInput {AppPaths.Version} — GPL-3.0 — github.com/Damosgore/ProInput_Beta\nSDL3 (zlib) · HIDMaestro (MIT) · HidHide (MIT) · .NET (MIT)\n" + Loc.T("set.notaffiliated"), 12, false, Ui.Muted);
+        about.TextWrapping = TextWrapping.Wrap;
 
         // Performance options (advanced mode): they trade power use or system settings for latency, so they are explained and hidden in simple mode
         perfCard = Ui.Card(Ui.Stack(Ui.H2("rate.perfsection"), Ui.Label(Loc.T("rate.perfsection.hint"), 12, false, Ui.Warn),

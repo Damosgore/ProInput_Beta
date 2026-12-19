@@ -30,8 +30,8 @@ jobs:
           $app  = [regex]::Match((Get-Content src/ProInput.Core/Infra.cs -Raw), 'const string Version = "([^"]+)"').Groups[1].Value
           $proj = [regex]::Match((Get-Content src/ProInput.App/ProInput.App.csproj -Raw), '<Version>([^<]+)</Version>').Groups[1].Value
           $iss  = [regex]::Match((Get-Content installer/ProInput.iss -Raw), '#define AppVer "([^"]+)"').Groups[1].Value
-          $doc  = [regex]::Match((Get-Content README.md -TotalCount 1), 'ProInput ([0-9][^ ]*)').Groups[1].Value
-          "Infra.cs=$app csproj=$proj iss=$iss README=$doc"
+          $doc  = [regex]::Match((Get-Content CHANGELOG.md -TotalCount 1), 'ProInput ([0-9][^ ]*)').Groups[1].Value
+          "Infra.cs=$app csproj=$proj iss=$iss CHANGELOG=$doc"
           if (-not $app -or ($app, $proj, $iss, $doc | Select-Object -Unique).Count -ne 1) { throw "Version numbers differ" }
           if ($env:GITHUB_REF -like 'refs/tags/v*' -and $env:GITHUB_REF_NAME -ne "v$app") { throw "Tag $env:GITHUB_REF_NAME does not match version $app" }
           "APP_VERSION=$app" >> $env:GITHUB_ENV

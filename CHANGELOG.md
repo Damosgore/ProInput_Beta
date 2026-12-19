@@ -1,0 +1,83 @@
+# ProInput 0.12.1 — Journal des versions / Changelog
+
+## Publication / Public release (0.12.1)
+
+**FR** — ProInput devient open source sous licence GPL-3.0. Ajouts : licence et mentions tierces de .NET (runtime, WPF, Windows Forms), crédits HidHide complets, mention de non-affiliation, README public ; l'installateur affiche la licence GPL puis les mentions tierces ; « À propos » indique la licence et l'adresse du code source.
+
+**EN** — ProInput is now open source under the GPL-3.0. Added: .NET runtime/WPF/Windows Forms licence and third-party notices, complete HidHide credits, non-affiliation notice, public README; the installer shows the GPL then the third-party notices; "About" gives the licence and the source code address.
+
+## Lot B : remaniement du code / Code restructuring (0.12.0)
+
+**FR** — Aucun changement de fonctionnement visible.
+- Projets, dossiers et espace de noms renommés de RLInputLab en **ProInput** (`src/ProInput.Core`, `src/ProInput.App`, `tests/ProInput.Tests`). Le dossier de données (`%LOCALAPPDATA%\RLInputLab`) et le verrou d'instance unique gardent leur ancien nom : les réglages, profils et journaux sont conservés.
+- `Bridge.cs` et `Session.cs` découpés par thème (source, manette virtuelle, vibration, boucle ; profils, activation, HidHide).
+- Réglages enregistrés par thème (version 6 : General, Pad, Hiding, Virtual, Performance, Diagnostics). Un fichier de réglages d'une version précédente est converti automatiquement. Revenir à une version antérieure à 0.12.0 remettrait les réglages par défaut (les profils ne sont pas concernés).
+- Compilation automatique : actions GitHub à jour (Node.js 24).
+
+**EN** — No visible behaviour change: projects and namespace renamed to ProInput (data folder and single-instance mutex keep their old name), Bridge/Session split by theme, settings saved by theme (v6, older files converted automatically; going back to a version before 0.12.0 resets the settings, not the profiles), CI actions updated.
+
+## Masquage des manettes vues comme « Xbox générique » / Generic Xbox identity (0.11.1)
+
+**FR** — Quand SDL présente une manette XInput comme « Xbox One Controller » 045E:02FF (identité générique, sans son vrai VID/PID), aucun périphérique ne correspondait et rien n'était masqué : la vraie manette restait visible à côté de la virtuelle. ProInput lit maintenant la vraie identité du slot XInput (XInputGetCapabilitiesEx) et masque celle-là ; s'il n'y arrive pas, un message l'explique au lieu d'activer sans masquer. Les redémarrages de périphériques débranchés (pnputil code 1167) tiennent en une ligne du journal.
+
+**EN** — When SDL reports an XInput pad as the generic 045E:02FF, nothing matched and nothing was hidden. ProInput now reads the slot's real VID/PID through XInputGetCapabilitiesEx and hides that; if it cannot, a message says so. Restarts of unplugged devices (pnputil 1167) are summarised in one log line.
+
+## Lot A (0.11.0)
+
+**FR**
+- **Sortie Automatique** : à partir de 4000 Hz en lecture, au plus 2000 envois par seconde (un changement de bouton part toujours tout de suite). Pour envoyer davantage, choisir 4000 ou 8000 Hz en sortie. Avec une sortie fixe au-dessus de 2000 Hz, un avertissement propose « Passer la sortie à 2000 Hz ».
+- **Onglet cadence réorganisé** : d'abord le test de fréquence, puis les fréquences, les mesures, et les *Options expertes* repliées (mode avancé).
+- **Réglages → Manette virtuelle** : bouton « Appliquer maintenant » quand le type choisi diffère de la manette virtuelle active (HidHide n'est pas touché ; en cas d'échec, l'ancien type est relancé).
+- **Diagnostic** : option « Rapport automatique en cas de ralentissements » (désactivée par défaut) : au moins 20 ralentissements en une minute → rapport anonymisé `reports\auto-report-…txt`, au plus un toutes les 15 min, 5 gardés.
+- **Option experte « Lecture SDL dans un thread séparé »** (désactivée par défaut, manettes HID uniquement) : la mise à jour SDL ne bloque plus la boucle. Expérimental, à comparer avec le rapport de diagnostic.
+- Le thread d'entrée n'alloue plus rien pour l'interface ; les erreurs gérées sont maintenant écrites dans le journal.
+
+**EN** — Automatic output capped at 2000 reports/s from a 4000 Hz read rate (button changes never wait); "Set output to 2000 Hz" button; rates tab reorganised with folded expert options; "Apply now" for the virtual pad type; optional automatic report on repeated stalls; expert option to read HID sources in a separate SDL thread (off by default); no allocation on the input thread for the UI snapshot; handled errors are logged.
+
+## Nettoyage HidHide et résolution (0.10.6)
+
+**FR** — Lors de l'activation, ProInput retire de la liste des applications autorisées de HidHide les anciennes copies de lui-même (ProInput.exe ou RLInputLab.exe à un autre emplacement). Les autres applications ne sont jamais touchées ; la sauvegarde « before-… » garde la liste d'origine. Un profil enregistré en 13 à 16 bits est chargé en résolution native.
+
+**EN** — On activation ProInput removes older copies of itself (ProInput.exe or RLInputLab.exe at another path) from HidHide's allowed applications. Other applications are never touched; the "before-…" backup keeps the original list. A profile saved at 13 to 16 bits loads at native resolution.
+
+## Charge processeur (0.10.5)
+
+**FR** — (1) La boucle ne recalcule plus rien tant que l'état de la manette et le profil ne changent pas. (2) Un avertissement apparaît dans l'onglet cadence quand la lecture est à 4000 Hz ou plus (un cœur occupé en permanence) et, avec la sortie Automatique, quand jusqu'à 8000 états par seconde partent vers le pilote de la manette virtuelle (WUDFHost). (3) Option avancée **Cœur préféré pour la boucle d'entrée** (désactivée par défaut) : indique à Windows un cœur de performance qui n'est pas le cœur 0, sans verrouillage ; le résultat figure dans le rapport (« Preferred core »). (4) Correction : un doigt qui bouge sur le pavé tactile est maintenant envoyé même si les sticks et les boutons ne changent pas (sortie Automatique).
+
+**EN** — (1) The loop no longer recomputes anything while the pad state and the profile are unchanged. (2) A warning appears on the rates tab when reading at 4000 Hz or more (one core kept busy) and, with automatic output, when up to 8000 states per second go to the virtual pad's driver (WUDFHost). (3) Advanced option **Preferred core for the input loop** (off by default): a hint to Windows for a performance core that is not core 0, not a lock; the result appears in the report ("Preferred core"). (4) Fix: a finger moving on the touchpad is now sent even when sticks and buttons do not change (automatic output).
+
+## Rapport de diagnostic : section « Loop and system » (0.10.3)
+
+**FR** — Le rapport mesure pendant 1 s : la part de cœur utilisée par la boucle d'entrée (temps utilisateur et noyau), la priorité réellement appliquée (classe du processus et du thread), la cadence de lecture, le plan d'alimentation et les processus les plus actifs. Elle sert à comparer deux machines.
+
+**EN** — The report samples for 1 s: how much of a core the input loop uses (user and kernel time), the priority actually applied, the loop rate, the power plan and the busiest processes. Meant for comparing two machines.
+
+## Fréquence de lecture par défaut / Default read rate (0.10.2)
+
+**FR** — La lecture est à 1000 Hz par défaut (boucle à 2000 tours/s) : presque aucune manette n'envoie plus, et 8000 Hz garde un cœur à 100 %. Après « Tester la fréquence de la manette », un bouton propose la fréquence de lecture adaptée à la pointe mesurée. Les profils déjà enregistrés gardent leur valeur.
+
+**EN** — Reading defaults to 1000 Hz (a 2000 Hz loop): almost no pad sends more, and 8000 Hz keeps a core at 100 %. After "Test the pad's rate", a button offers the read rate that fits the measured peak. Saved profiles keep their value.
+
+## Manette virtuelle PlayStation, palettes et pavé tactile / PlayStation virtual pad, paddles, touchpad (0.10.0)
+
+**FR** — Réglages → *Manette virtuelle* : Xbox 360 (par défaut, compatible partout), DualShock 4 ou DualSense. Avec une manette PlayStation virtuelle, les jeux qui la gèrent (Rocket League) affichent les boutons PlayStation. Points à connaître :
+- Une manette PlayStation n'est pas vue par les jeux uniquement XInput.
+- Désactivez Steam Input pour le jeu (Steam → Propriétés → Manette), sinon Steam la retransforme en manette Xbox.
+- Le changement s'applique à la prochaine activation de la manette virtuelle.
+- Le pavé tactile (un ou deux doigts + clic) est transmis aux manettes PlayStation virtuelles. Le gyroscope, les gâchettes adaptatives et la barre lumineuse ne sont pas transmis.
+- *Palettes, touches Fn et pavé tactile* : chaque palette arrière / touche Fn de la DualSense Edge et le clic du pavé tactile peuvent être envoyés vers un bouton habituel (A, B, LB…). Sans réglage, seul le clic du pavé tactile passe (manette PlayStation virtuelle).
+- La vibration demandée par le jeu est transmise à la manette réelle.
+
+**EN** — Settings → *Virtual controller*: Xbox 360 (default, works everywhere), DualShock 4 or DualSense. Games that support PlayStation pads (Rocket League) then show PlayStation prompts. Games that only speak XInput will not see a PlayStation pad; turn Steam Input off for the game; the change applies at the next activation. Touchpad (one or two fingers + click) is forwarded; gyro, adaptive triggers and lightbar are not. DualSense Edge paddles / Fn keys and the touchpad click can each be mapped to a usual button.
+
+## Diagnostic des ralentissements / Stall diagnosis (0.9.6)
+- Le journal et le rapport indiquent maintenant dans quel appel la boucle d'entrée a perdu du temps : mise à jour SDL des manettes, envoi vers la manette virtuelle, appel de vibration, commande de l'interface, GC, ou autre. / The log and report now name the call that stalled the input loop.
+
+## Forme de la course / Travel shape (0.9.5)
+- Avancé → « Forme de la course » : Cercle, Carré (étirement constant) ou **Carré progressif** (cartographie FG-squircular de Fong, 2014, forme radiale) : l'angle de la poussée est conservé, haut/bas/gauche/droite ne sont jamais modifiés, et l'étirement croît avec l'intensité (diagonale : ×1,005 à 20 %, ×1,035 à 50 %, ×1,18 à 90 %, ×1,41 à 100 %). « Native » n'est plus dans cette liste : préréglage « Native ». Les profils de la 0.9.2 (nom « EllipticalSquare ») se chargent et utilisent la même transformation. / Progressive square keeps every angle; Native travel is the "Native" shape preset.
+
+## Interface (0.9)
+- Accueil : assistant de premier lancement (relançable depuis Accueil ou Paramètres), puis tableau de bord de l'état réel (source, moteur, vérification, profil, fréquences). « Actif et vérifié » n'apparaît que si la vérification a réussi. / Home: first-launch assistant, then a dashboard of the real state.
+- Mode simple / avancé (Paramètres ou haut de la page Réglages) : les réglages masqués gardent leurs valeurs. / Simple and advanced modes: hidden settings keep their values.
+- Chaque curseur a une case de saisie (virgule ou point, Entrée pour valider).
+- Diagnostic → rapport : aperçu avant enregistrement ; anonymisé par défaut, détaillé et profil sur demande.

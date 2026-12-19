@@ -1,6 +1,6 @@
 ; Inno Setup 6 script. Build first with build.cmd, then: ISCC installer\ProInput.iss
 #define AppName "ProInput"
-#define AppVer "0.12.0"
+#define AppVer "0.12.1"
 [Setup]
 AppId={{6B7A2F0E-52D4-4B53-9C0A-4C1D8E3A7F10}
 AppName={#AppName}
@@ -17,7 +17,12 @@ SetupIconFile=..\src\ProInput.App\Assets\ProInput.ico
 UninstallDisplayIcon={app}\ProInput.exe
 CloseApplications=force
 RestartApplications=no
-LicenseFile=..\licenses\THIRD-PARTY-NOTICE.txt
+LicenseFile=..\LICENSE
+InfoBeforeFile=..\licenses\THIRD-PARTY-NOTICE.txt
+AppPublisher=Damosgore
+AppPublisherURL=https://github.com/Damosgore/ProInput_Beta
+AppSupportURL=https://github.com/Damosgore/ProInput_Beta/issues
+AppCopyright=Copyright (C) 2026 Damosgore - GPL-3.0
 [Languages]
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"

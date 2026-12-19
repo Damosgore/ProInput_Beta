@@ -14,7 +14,7 @@
     <AssemblyName>ProInput</AssemblyName>
     <RootNamespace>ProInput</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.12.0</Version>
+    <Version>0.12.1</Version>
     <Product>ProInput</Product>
     <ApplicationIcon>Assets\ProInput.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);WPF0001;CA1416;NU1701</NoWarn>
@@ -41,5 +41,6 @@
     <None Include="..\..\third_party\SDL3.dll" Link="SDL3.dll" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\third_party\redist\*" Link="redist\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\licenses\*" Link="licenses\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\LICENSE" Link="licenses\ProInput-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

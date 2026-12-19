@@ -1,11 +1,30 @@
-ProInput bundles the following third-party components, redistributed unmodified under their licenses.
-Full license texts are in this folder.
+﻿ProInput — licences and third-party notices
+===========================================
 
-- HidHide 1.5.230 (installer in redist\)  — MIT License, (c) Eric Korff de Gidts. Source: https://github.com/nefarius/HidHide
-- HIDMaestro (HIDMaestro.Core.dll, HIDMaestroUninstall.exe) — MIT License. See HIDMaestro-LICENSE.txt and HIDMaestro-THIRD-PARTY-NOTICES.txt
-  (includes usbip-win2 BSD-2-Clause and DsHidMini BSD-3-Clause notices).
-- SDL3 (SDL3.dll) — zlib License. https://libsdl.org
-- .NET runtime / WPF — MIT License, Microsoft.
+ProInput is free software, licensed under the GNU General Public License version 3 (see ProInput-LICENSE.txt).
+Copyright (C) 2026 Damosgore. Source code: https://github.com/Damosgore/ProInput_Beta
 
-HidHide installs a kernel driver signed by its author; HIDMaestro installs a driver using a self-signed certificate on first activation.
-HIDUSBF (https://github.com/LordOfMice/hidusbf) is NOT included: the repository carries no licence, so it cannot be redistributed. ProInput only detects it and launches the copy the user downloaded.
+ProInput bundles the following third-party components, redistributed unmodified under their own licences.
+The full licence texts are in this folder.
+
+- HidHide 1.5.230 (installer in redist\) — MIT License.
+  Copyright (c) 2020 Eric Korff de Gidts; Copyright (c) 2021-2024 Benjamin Höglinger-Stelzer.
+  Source: https://github.com/nefarius/HidHide — HidHide-LICENSE.txt
+- HIDMaestro (HIDMaestro.Core.dll, HIDMaestroUninstall.exe) — MIT License, Copyright (c) 2026 HIDMaestro Contributors.
+  HIDMaestro-LICENSE.txt and HIDMaestro-THIRD-PARTY-NOTICES.txt (which includes the usbip-win2 BSD-2-Clause and DsHidMini BSD-3-Clause notices).
+- SDL3 (SDL3.dll) — zlib License, Copyright (C) 1997-2026 Sam Lantinga. https://libsdl.org — SDL3-LICENSE.txt
+- .NET runtime, WPF and Windows Forms (embedded in the self-contained build) — MIT License, Copyright (c) .NET Foundation and Contributors.
+  DotNet-LICENSE.txt and DotNet-THIRD-PARTY-NOTICES.txt
+- The installer is built with Inno Setup (https://jrsoftware.org/isinfo.php), whose licence allows this use.
+
+Drivers: HidHide installs a kernel driver signed by its authors; HIDMaestro installs a virtual pad driver using a self-signed certificate on first activation.
+HIDUSBF (https://github.com/LordOfMice/hidusbf) is NOT included: its repository carries no licence, so it cannot be redistributed.
+ProInput only detects it and launches the copy the user downloaded.
+
+Trademarks and affiliation
+--------------------------
+ProInput is an independent project. It is not affiliated with, endorsed or sponsored by Psyonix or Epic Games (Rocket League),
+Microsoft (Xbox, XInput, Windows), Sony Interactive Entertainment (PlayStation, DualShock, DualSense), Flydigi, GameSir,
+Nefarius Software Solutions (HidHide) or the SDL project. All trademarks belong to their owners and are used only to describe
+compatibility. To be recognised by games, ProInput's virtual pad presents the USB identities of an Xbox 360, DualShock 4 or
+DualSense controller; it is not a product of those manufacturers.
