@@ -1,5 +1,6 @@
 # Compiles ProInput on a real Windows machine at every push, so a build error shows up here (red cross on GitHub) before anyone installs the version.
-# Push a tag "v0.11.0" (same number as the app version) to also publish a GitHub release with the installer and its SHA-256 sums.
+# A draft GitHub release with the installer and its SHA-256 sums is created by pushing a tag "vX.Y.Z" (same number as the app version),
+# or from Actions > Build > Run workflow with "release" ticked. You review it and publish it by hand.
 name: Build
 
 on:
@@ -8,6 +9,11 @@ on:
     tags: [ 'v*' ]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: 'Create a draft GitHub release for this version (tag vX.Y.Z on this commit, created when you publish it)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write    # only used by the release step on tags
@@ -67,12 +73,27 @@ jobs:
             dist/SHA256SUMS.txt
           retention-days: 30
 
-      - name: GitHub release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Release already published?
+        id: rel
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $published = 'no'
+          $j = gh release view "v$env:APP_VERSION" --json isDraft 2>$null
+          if ($LASTEXITCODE -eq 0 -and -not ($j | ConvertFrom-Json).isDraft) { $published = 'yes' }
+          $global:LASTEXITCODE = 0
+          "published=$published" >> $env:GITHUB_OUTPUT
+          "Release v$env:APP_VERSION already published: $published"
+
+      - name: GitHub release (draft)
+        if: (startsWith(github.ref, 'refs/tags/v') || inputs.release) && steps.rel.outputs.published != 'yes'
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: v${{ env.APP_VERSION }}
+          target_commitish: ${{ github.sha }}
           name: ProInput ${{ env.APP_VERSION }}
-          draft: true            # review the notes, then publish it by hand
+          draft: true            # review the notes, then publish it by hand (that creates the tag)
           files: |
             dist/ProInput-Setup-*.exe
             dist/SHA256SUMS.txt

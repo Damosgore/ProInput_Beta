@@ -49,7 +49,7 @@ Pour une faille de sécurité, utiliser plutôt l'onglet *Security* → *Report 
 2. `build.cmd` lance les tests puis publie `dist\ProInput\ProInput.exe` (autonome). / runs the tests and publishes a self-contained build.
 3. Installateur : Inno Setup 6, `ISCC installer\ProInput.iss`, puis `installer\sha256.cmd`. / Installer: Inno Setup 6.
 
-Chaque envoi sur GitHub est compilé et testé sur Windows (`.github/workflows/build.yml`). Un tag `vX.Y.Z` crée un brouillon de Release avec l'installateur et ses empreintes. Le numéro de version doit être identique dans `Infra.cs`, le `.csproj`, `ProInput.iss` et la première ligne de `CHANGELOG.md`. / Every push is built and tested on Windows; a `vX.Y.Z` tag creates a draft release.
+Chaque envoi sur GitHub est compilé et testé sur Windows (`.github/workflows/build.yml`). Un tag `vX.Y.Z`, ou *Actions → Build → Run workflow* avec « release » coché, crée un brouillon de Release avec l'installateur et ses empreintes. Le numéro de version doit être identique dans `Infra.cs`, le `.csproj`, `ProInput.iss` et la première ligne de `CHANGELOG.md`. / Every push is built and tested on Windows; a `vX.Y.Z` tag, or Actions → Build → Run workflow with "release" ticked, creates a draft release.
 
 ## Bon à savoir / Good to know
 
