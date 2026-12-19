@@ -28,13 +28,14 @@ public static class SquircleMap
 /// <summary>Analog pipeline: calibration → dead zones / outer gate → response curve → gain → quantisation.</summary>
 public static class Engine
 {
-    /// <summary>Quantise so that the distance from the centre to the edge of an axis has 2^bits distinct values (zero included): "8 bits" = 256 positions from
-    /// centre to edge, the way pad firmwares and measurement tools (e.g. Gamepadla's "resolution") count it. The grid is asymmetric like XInput (one more step on the negative side).</summary>
+    /// <summary>Quantise so that the whole axis, from one end to the other, has 2^bits distinct values: "8 bits" = 256 positions over the full axis (128 on
+    /// each side of the centre), the usual way an axis resolution is stated. Zero and both ends are exact; the grid is asymmetric like XInput (one more step
+    /// on the negative side). Until 0.12.1 ProInput counted 2^bits from the centre to the edge instead (twice as fine for the same number).</summary>
     public static double Quant(double v, int bits)
     {
         v = Math.Clamp(v, -1, 1);
         if (bits == 0) return v;
-        int n = 1 << bits;
+        int n = 1 << (bits - 1);          // positions on each side of the centre
         int scale = v < 0 ? n : n - 1;
         return Math.Round(v * scale, MidpointRounding.AwayFromZero) / scale;
     }
@@ -89,8 +90,8 @@ public static class Engine
         return new(Quant(x * s.GainX, s.Bits), Quant(y * s.GainY, s.Bits));
     }
 
-    /// <summary>Distinct positions from centre to edge for a bit depth (0 = native 16-bit).</summary>
-    public static int Levels(int bits) => bits == 0 ? 32768 : 1 << bits;
+    /// <summary>Distinct positions over the whole axis for a bit depth (0 = native 16-bit).</summary>
+    public static int Levels(int bits) => bits == 0 ? 65536 : 1 << bits;
 
     /// <summary>Transfer curve of a stick along one axis (input 0..1 → output 0..1), exactly as the pipeline computes it. Used by the graphs.</summary>
     public static double[] CurveSamples(Stick stick, int count)

@@ -1,4 +1,10 @@
-# ProInput 0.12.1 — Journal des versions / Changelog
+# ProInput 0.12.2 — Journal des versions / Changelog
+
+## Résolution comptée sur l'axe complet / Resolution counted over the full axis (0.12.2)
+
+**FR** — N bits = 2^N positions sur tout l'axe, d'une extrémité à l'autre (8 bits : 256 positions, 128 de chaque côté du centre), la façon habituelle d'exprimer la résolution d'un axe. Jusqu'à 0.12.1, ProInput comptait 2^N positions du centre au bord : à nombre de bits égal, la résolution est donc deux fois plus grossière qu'avant. Les profils enregistrés gardent leur nombre de bits (ils deviennent deux fois plus grossiers) ; la plage proposée reste 6 à 12 bits ou native ; les préréglages « 8 bits » et « Damos » sont désormais de vrais 8 bits.
+
+**EN** — N bits = 2^N positions over the whole axis, end to end (8 bits: 256 positions, 128 per side), the usual way an axis resolution is stated. Up to 0.12.1 ProInput counted 2^N from the centre to the edge, so the same number of bits is now twice as coarse. Saved profiles keep their number of bits; the offered range stays 6–12 bits or native; the "8-bit" and "Damos" presets are now true 8-bit.
 
 ## Publication / Public release (0.12.1)
 

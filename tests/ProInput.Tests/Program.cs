@@ -50,19 +50,19 @@ Test("gain scales and clamps", () =>
 for (int b = 6; b <= 16; b++)
 {
     int bits = b;
-    Test($"quantisation {bits} bits has 2^{bits} positions from centre to edge, exact zero and ends", () =>
+    Test($"quantisation {bits} bits has 2^{bits} positions over the full axis, exact zero and ends", () =>
     {
-        int n = 1 << bits; var levels = new HashSet<double>();
+        int n = 1 << (bits - 1); var levels = new HashSet<double>();
         for (int i = -n; i < n; i++) levels.Add(Engine.Quant((double)i / (i < 0 ? n : n - 1), bits));
-        True(levels.Count == 2 * n && Engine.Quant(0, bits) == 0 && Engine.Quant(-1, bits) == -1 && Engine.Quant(1, bits) == 1);
+        True(levels.Count == 1 << bits && Engine.Quant(0, bits) == 0 && Engine.Quant(-1, bits) == -1 && Engine.Quant(1, bits) == 1);
     });
 }
-Test("8 bit output only takes 256 positions per side over a sweep", () =>
+Test("8 bit output takes 256 positions over the whole axis in a sweep", () =>
 {
     var set = new HashSet<double>();
     for (int i = -32768; i <= 32767; i++) set.Add(Engine.Apply(new(i / 32768.0, 0), new(Bits: 8)).X);
-    True(set.Count <= 512 && set.Count > 400, "count=" + set.Count);
-    True(set.Count(v => v >= 0) == 256, "positive side: " + set.Count(v => v >= 0));
+    True(set.Count == 256, "count=" + set.Count);
+    True(set.Count(v => v >= 0) == 128 && set.Contains(0) && set.Contains(1) && set.Contains(-1), "positive side: " + set.Count(v => v >= 0));
 });
 Test("trigger settings", () =>
 {
