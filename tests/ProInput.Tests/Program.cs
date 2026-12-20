@@ -1054,6 +1054,8 @@ Test("device restarts: only HID collections and pad interfaces, never audio, USB
     True(f.Count == 2 && f[0] == @"HID\A\1" && f[1] == @"USB\VID_1&PID_2&MI_01\x", "filter keeps order, drops duplicates and USB devices");
     True(DeviceRestart.Repairable(47) && DeviceRestart.Repairable(10) && !DeviceRestart.Repairable(14) && !DeviceRestart.Repairable(22) && DeviceRestart.NeedsReplug(14), "which stopped nodes ProInput starts again");
     True(DeviceRestart.Describe(14).Contains("14") && DeviceRestart.Describe(0) == "ok", "described for the report");
+    True(DeviceRestart.IsVirtualAncestor(@"ROOT\VID_045E&PID_028E&IG_00\HM_0000") && DeviceRestart.IsVirtualAncestor(@"ROOT\VIGEMBUS\0000") && DeviceRestart.IsVirtualAncestor(@"ROOT\HIDMAESTRO\0000"), "virtual pad roots");
+    True(!DeviceRestart.IsVirtualAncestor(@"ROOT\ACPI_HAL\0000") && !DeviceRestart.IsVirtualAncestor(@"ACPI_HAL\PNP0C08\0") && !DeviceRestart.IsVirtualAncestor(@"USB\ROOT_HUB30\4&1&0") && !DeviceRestart.IsVirtualAncestor(@"PCI\VEN_1022&DEV_15B6\3&1"), "real devices also descend from ROOT\\ACPI_HAL: not virtual");
     True(new DevNodeState(true, true, 0, true).NeedsReplug && new DevNodeState(true, false, 14).NeedsReplug && !new DevNodeState(true, true, 0).NeedsReplug, "a node waiting for a reboot (pnputil 3010) is never restarted again");
     True(new DevNodeState(true, true, 0, true).Describe().Contains("replug") && new DevNodeState(false, false, 0).Describe() == "absent", "state in the report");
 });

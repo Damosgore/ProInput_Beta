@@ -15,6 +15,12 @@ public static class DeviceRestart
     public static bool IsSoftwareNode(string id) =>
         id.Contains("HIDMAESTRO", StringComparison.OrdinalIgnoreCase) || id.StartsWith(@"SWD\", StringComparison.OrdinalIgnoreCase) || id.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>True for an ancestor node that makes everything below it a virtual pad: ProInput's own virtual pad (ROOT\VID_xxxx&amp;PID_xxxx…, HIDMaestro)
+    /// or a ViGEm bus. NOT any ROOT\ node: every real device of the PC also descends from one (ROOT\ACPI_HAL\0000, the machine itself).</summary>
+    public static bool IsVirtualAncestor(string id) =>
+        id.Contains("HIDMAESTRO", StringComparison.OrdinalIgnoreCase) || id.Contains("VIGEM", StringComparison.OrdinalIgnoreCase)
+        || (id.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase) && id.Contains("VID_", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>True for a node whose restart is useful and safe: a HID collection (HID\…) or an interface of the USB pad (USB\…&amp;MI_xx, USB\…&amp;IG_xx).
     /// Never the USB device itself (Windows then asks for a reboot on composite pads), never a Bluetooth link, never a software node, never an ignored class.</summary>
     public static bool IsRestartable(string id, string? cls = null)

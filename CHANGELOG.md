@@ -1,4 +1,13 @@
-# ProInput 0.12.4 — Journal des versions / Changelog
+# ProInput 0.12.5 — Journal des versions / Changelog
+
+## Correctif masquage / Hiding fix (0.12.5)
+
+**FR**
+- Corrige une régression de la 0.12.3 et 0.12.4 : presque tous les périphériques d'une vraie manette étaient pris pour ceux d'une manette virtuelle (tous les périphériques du PC descendent de `ROOT\ACPI_HAL`), donc laissés visibles. Résultat : deux manettes visibles, surtout pour les manettes XInput (Vader 5S Pro en filaire, manettes Xbox…). Seuls les nœuds de la manette virtuelle de ProInput (ou d'un bus ViGEm) sont maintenant exclus.
+
+**EN**
+- Fixes a 0.12.3 and 0.12.4 regression: almost every device of a real pad was taken for a virtual pad's (every device of the PC descends from `ROOT\ACPI_HAL`) and left visible. Result: two pads visible, mostly for XInput pads (wired Vader 5S Pro, Xbox pads…). Only the nodes of ProInput's virtual pad (or of a ViGEm bus) are excluded now.
+
 
 ## Manettes déjà en attente de redémarrage / Pads already waiting for a restart (0.12.4)
 

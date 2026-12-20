@@ -71,11 +71,11 @@ internal static class DevNode
     public static bool IsUnderSoftwareRoot(string id)
     {
         string? cur = id;
-        for (int i = 0; i < 8 && cur != null; i++)
+        for (int i = 0; i < 24 && cur != null; i++)
         {
             cur = Parent(cur);
             if (cur == null || cur.StartsWith(@"HTREE\", StringComparison.OrdinalIgnoreCase)) return false;
-            if (DeviceRestart.IsSoftwareNode(cur)) return true;
+            if (DeviceRestart.IsVirtualAncestor(cur)) return true;     // not "any ROOT\ node": real devices descend from ROOT\ACPI_HAL\0000
         }
         return false;
     }
