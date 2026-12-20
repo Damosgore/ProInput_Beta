@@ -1,4 +1,17 @@
-# ProInput 0.12.3 — Journal des versions / Changelog
+# ProInput 0.12.4 — Journal des versions / Changelog
+
+## Manettes déjà en attente de redémarrage / Pads already waiting for a restart (0.12.4)
+
+**FR**
+- Une manette que Windows a déjà marquée « redémarrage du PC nécessaire » (laissée ainsi par un ancien `pnputil`, code 3010) n'est plus jamais redémarrée : un nouveau redémarrage échouait ou l'arrêtait pour de bon. Elle reste en marche et ProInput demande de la rebrancher une fois.
+- Plus aucun recours à `pnputil` pour redémarrer une manette : si Windows refuse, rien n'est touché.
+- Une manette DualShock 4 de première génération (054C:05C4) est un périphérique USB à interface unique : son nœud USB n'est plus jamais redémarré.
+
+**EN**
+- A pad Windows already marked "PC restart required" (left so by an earlier `pnputil`, exit 3010) is never restarted again: a new restart failed or stopped it for good. It keeps running and ProInput asks for one replug.
+- `pnputil` is no longer used to restart a pad at all: if Windows refuses, nothing is touched.
+- A first-generation DualShock 4 (054C:05C4) is a single-interface USB device: its USB node is never restarted any more.
+
 
 ## Manette perdue après l'arrêt, double manette / Pad lost after stopping, double pad (0.12.3)
 

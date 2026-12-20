@@ -12,7 +12,7 @@ internal static class DevNode
     const uint LOCATE_NORMAL = 0, LOCATE_PHANTOM = 1;
     const uint REMOVE_UI_NOT_OK = 0x1, REMOVE_NO_RESTART = 0x2;
     const uint SETUP_READY = 0, REENUMERATE_SYNCHRONOUS = 0x1;
-    const uint DN_STARTED = 0x8, DN_HAS_PROBLEM = 0x400;
+    const uint DN_STARTED = 0x8, DN_NEED_RESTART = 0x100, DN_HAS_PROBLEM = 0x400;
 
     [DllImport(Cm, CharSet = CharSet.Unicode)] static extern int CM_Locate_DevNodeW(out uint devInst, string deviceId, uint flags);
     [DllImport(Cm)] static extern int CM_Get_DevNode_Status(out uint status, out uint problem, uint devInst, uint flags);
@@ -35,7 +35,7 @@ internal static class DevNode
         {
             if (CM_Locate_DevNodeW(out uint dn, id, LOCATE_NORMAL) != CR_SUCCESS) return new(false, false, 0);
             if (CM_Get_DevNode_Status(out uint st, out uint pb, dn, 0) != CR_SUCCESS) return new(false, false, 0);
-            return new(true, (st & DN_STARTED) != 0, (st & DN_HAS_PROBLEM) != 0 ? pb : 0);
+            return new(true, (st & DN_STARTED) != 0, (st & DN_HAS_PROBLEM) != 0 ? pb : 0, (st & DN_NEED_RESTART) != 0);
         }
         catch (Exception e) { Log.WarnOnce("cfgmgr32-state", "Device state not readable: " + e.Message); return new(false, false, 0); }
     }
@@ -88,6 +88,8 @@ internal static class DevNode
         try
         {
             if (CM_Locate_DevNodeW(out uint dn, id, LOCATE_NORMAL) != CR_SUCCESS) return RestartOutcome.Absent;
+            // already waiting for a PC restart (an earlier pnputil exit 3010): a new restart would fail or stop it for good — leave it running
+            if (State(id) is { NeedsReplug: true } pending) { detail = "waiting for a replug or PC restart (" + pending.Describe() + ")"; return RestartOutcome.Vetoed; }
             var name = new char[400];
             int cr = CM_Query_And_Remove_SubTreeW(dn, out int veto, name, name.Length, REMOVE_UI_NOT_OK | REMOVE_NO_RESTART);
             if (cr == CR_REMOVE_VETOED)

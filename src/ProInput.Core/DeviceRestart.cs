@@ -54,8 +54,12 @@ public static class DeviceRestart
 /// <summary>What happened to one node asked to restart.</summary>
 public enum RestartOutcome { Restarted, Vetoed, Absent, Failed }
 
-/// <summary>State of one Plug-and-Play node: present in the tree, started, and its problem code (0 = none).</summary>
-public readonly record struct DevNodeState(bool Present, bool Started, uint Problem)
+/// <summary>State of one Plug-and-Play node: present in the tree, started, its problem code (0 = none), and whether Windows waits for a PC restart
+/// (or a replug) to finish an earlier operation on it — pnputil's exit 3010 leaves that mark, and any new restart then fails or stops the device.</summary>
+public readonly record struct DevNodeState(bool Present, bool Started, uint Problem, bool PendingReboot = false)
 {
     public bool HasProblem => Problem != 0;
+    /// <summary>Only a replug (or a PC restart) brings it back to normal: never restart it, tell the user.</summary>
+    public bool NeedsReplug => PendingReboot || DeviceRestart.NeedsReplug(Problem);
+    public string Describe() => !Present ? "absent" : $"{(Started ? "started" : "stopped")}, {DeviceRestart.Describe(Problem)}{(PendingReboot ? ", waiting for a replug or PC restart" : "")}";
 }

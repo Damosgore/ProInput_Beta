@@ -1054,6 +1054,8 @@ Test("device restarts: only HID collections and pad interfaces, never audio, USB
     True(f.Count == 2 && f[0] == @"HID\A\1" && f[1] == @"USB\VID_1&PID_2&MI_01\x", "filter keeps order, drops duplicates and USB devices");
     True(DeviceRestart.Repairable(47) && DeviceRestart.Repairable(10) && !DeviceRestart.Repairable(14) && !DeviceRestart.Repairable(22) && DeviceRestart.NeedsReplug(14), "which stopped nodes ProInput starts again");
     True(DeviceRestart.Describe(14).Contains("14") && DeviceRestart.Describe(0) == "ok", "described for the report");
+    True(new DevNodeState(true, true, 0, true).NeedsReplug && new DevNodeState(true, false, 14).NeedsReplug && !new DevNodeState(true, true, 0).NeedsReplug, "a node waiting for a reboot (pnputil 3010) is never restarted again");
+    True(new DevNodeState(true, true, 0, true).Describe().Contains("replug") && new DevNodeState(false, false, 0).Describe() == "absent", "state in the report");
 });
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

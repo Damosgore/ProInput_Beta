@@ -70,7 +70,7 @@ internal sealed class HidHideService
                 var p = line.Split('|');
                 if (p.Length >= 3) list.Add((p[0], p[1], p[2]));
             }
-            LastPnpDump = string.Join("\n", list.Select(x => { var st = DevNode.State(x.Item1); return $"{x.Item1}  [{x.Item2}]  {x.Item3}  ({(st.Present ? (st.Started ? "started" : "stopped") : "absent")}, {DeviceRestart.Describe(st.Problem)}{(DevNode.IsUnderSoftwareRoot(x.Item1) ? ", virtual" : "")})"; }));
+            LastPnpDump = string.Join("\n", list.Select(x => { var st = DevNode.State(x.Item1); return $"{x.Item1}  [{x.Item2}]  {x.Item3}  ({st.Describe()}{(DevNode.IsUnderSoftwareRoot(x.Item1) ? ", virtual" : "")})"; }));
             Log.Info("PnP nodes of this pad:\n" + LastPnpDump);
         }
         catch (Exception ex) { Log.Warn("PnP scan failed: " + ex.Message); }
@@ -171,28 +171,16 @@ internal sealed class HidHideService
                 case RestartOutcome.Restarted: Log.Info($"Device restarted: {id}"); break;
                 case RestartOutcome.Vetoed:
                     Log.Warn($"Windows refused to restart {id} ({outcome.d}); it keeps running, the hide takes effect at the next replug");
-                    LastVetoes.Add($"{id} ({outcome.d})"); ok = false; break;
-                default:
-                    Log.Warn($"Device restart failed for {id}: {outcome.d}; trying pnputil");
-                    ok &= await PnputilRestartAsync(id);
+                    LastVetoes.Add($"{id} ({outcome.d})"); ok = false;
+                    if (DevNode.State(id).NeedsReplug) RebootPending = true;
                     break;
+                default:   // no pnputil fallback any more: on a device Windows will not let go, it is what stops the pad until a reboot (exit 3010)
+                    Log.Warn($"Device restart failed for {id}: {outcome.d}; left as it is, a replug applies the hide");
+                    LastVetoes.Add($"{id} ({outcome.d})"); ok = false; break;
             }
         }
         if (absent.Count > 0) Log.Info($"{absent.Count} device(s) not connected, nothing to restart (pads from earlier sessions)");
         return ok;
-    }
-
-    static async Task<bool> PnputilRestartAsync(string id)
-    {
-        try
-        {
-            var (code, o, e) = await Admin.RunAsync("pnputil.exe", $"/restart-device \"{id}\"", 30000);
-            if (code == PadIdentity.NotConnectedExit) return true;
-            Log.Info($"pnputil restart {id}: exit {code} {o.Trim()} {e.Trim()}");
-            if (code == 3010 || code == 1641) { RebootPending = true; return false; }
-            return code == 0;
-        }
-        catch (Exception ex) { Log.Warn("pnputil failed: " + ex.Message); return false; }
     }
 
     /// <summary>Nodes of a hidden pad that are stopped: repairs those ProInput can start again, returns those that need a replug (or a reboot).</summary>
@@ -203,10 +191,10 @@ internal sealed class HidHideService
         {
             var before = DevNode.State(id);
             // only the states a restart can leave behind; others (no driver for an unused interface, disabled by the user…) are not ProInput's doing
-            if (!before.Present || !(DeviceRestart.Repairable(before.Problem) || DeviceRestart.NeedsReplug(before.Problem))) continue;
+            if (!before.Present || !(DeviceRestart.Repairable(before.Problem) || before.NeedsReplug)) continue;
             var after = DeviceRestart.Repairable(before.Problem) ? await Task.Run(() => DevNode.Repair(id)) : before;
-            Log.Warn($"Pad node stopped: {id}, {DeviceRestart.Describe(before.Problem)}" + (after.HasProblem ? $", still {DeviceRestart.Describe(after.Problem)}" : ", started again"));
-            if (after.HasProblem) stuck.Add(id);
+            Log.Warn($"Pad node not in a normal state: {id}, {before.Describe()}" + (after.HasProblem || after.NeedsReplug ? $", still {after.Describe()}" : ", started again"));
+            if (after.HasProblem || after.NeedsReplug) stuck.Add(id);
         }
         return stuck;
     }

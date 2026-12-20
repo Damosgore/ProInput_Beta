@@ -301,8 +301,8 @@ public static class Strings
         ["msg.restart_dev"] = "Pour que le masquage s'applique, la manette va être réinitialisée une seconde.",
         ["msg.rumble_lost"] = "Vibrations non transmises (manette incompatible).",
         ["msg.padlost"] = "Manette déconnectée. Rebranchez-la puis cliquez sur Actualiser.",
-        ["msg.restart_vetoed"] = "Windows utilisait la manette et a refusé de la redémarrer : elle continue de fonctionner, rien n'est perdu. Débranchez-la puis rebranchez-la une fois pour finir le masquage.",
-        ["msg.pad_stopped"] = "Une partie de la manette est restée arrêtée par Windows. Débranchez-la puis rebranchez-la (en Bluetooth : éteignez-la puis rallumez-la). Si elle n'apparaît toujours pas, redémarrez le PC.",
+        ["msg.restart_vetoed"] = "Windows n'a pas pu redémarrer la manette (elle était utilisée, ou attend déjà un rebranchement) : elle continue de fonctionner, rien n'est perdu. Débranchez-la puis rebranchez-la une fois pour finir le masquage.",
+        ["msg.pad_stopped"] = "Windows attend que la manette soit rebranchée pour la remettre en état. Débranchez-la puis rebranchez-la (en Bluetooth : éteignez-la puis rallumez-la). Si elle n'apparaît toujours pas, redémarrez le PC.",
         ["msg.wrongsrc"] = "Cette manette semble être une manette virtuelle : choisissez la manette réelle.",
         ["unit.pct"] = "%",
     };
@@ -606,8 +606,8 @@ public static class Strings
         ["msg.restart_dev"] = "For hiding to take effect, the controller will be reset for a second.",
         ["msg.rumble_lost"] = "Rumble not forwarded (incompatible controller).",
         ["msg.padlost"] = "Controller disconnected. Replug it and click Refresh.",
-        ["msg.restart_vetoed"] = "Windows was using the controller and refused to restart it: it keeps working, nothing is lost. Unplug it and plug it back in once to finish hiding it.",
-        ["msg.pad_stopped"] = "Part of the controller was left stopped by Windows. Unplug it and plug it back in (Bluetooth: turn it off and on again). If it still does not show up, restart the PC.",
+        ["msg.restart_vetoed"] = "Windows could not restart the controller (it was in use, or already waits for a replug): it keeps working, nothing is lost. Unplug it and plug it back in once to finish hiding it.",
+        ["msg.pad_stopped"] = "Windows waits for the controller to be plugged in again to restore it. Unplug it and plug it back in (Bluetooth: turn it off and on again). If it still does not show up, restart the PC.",
         ["msg.wrongsrc"] = "This controller looks like a virtual one: pick the real controller.",
         ["unit.pct"] = "%",
     };
