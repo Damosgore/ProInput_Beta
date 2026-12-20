@@ -9,6 +9,9 @@ internal static class ReportBuilder
     {
         string hh = session.HidHide == null ? "not installed" : await SafeAsync(async () => await session.HidHide.VersionAsync() + "\n" + FormatState(await session.HidHide.ReadStateAsync()) + "\nRebootPending: " + HidHideService.RebootPending);
         var b = session.Bridge; var snap = b.Snapshot;
+        // the pad's Plug-and-Play nodes with their state (started, stopped, problem code): scanned now when no hide has done it in this run
+        if ((b.Current?.Signature ?? session.Settings.LastPad) is { Vid: > 0 } ps)
+            await SafeAsync(async () => { await HidHideService.PnpNodesAsync(ps.Vid, ps.Pid); return ""; });
         string loop = await LoopDiagnostics.BuildAsync(b.NativeThreadId, snap, b.PreferredCoreInfo);      // one second of sampling: CPU of the loop thread, power plan, busiest processes
         List<(string, string)> Sections(bool withProfile)
         {
@@ -21,6 +24,7 @@ internal static class ReportBuilder
                 ("Settings", session.Settings.ToJson()),
                 ("HidHide", hh + "\nOwned changes file: " + HidHideService.HasOwnedChanges),
                 ("PnP nodes", string.IsNullOrEmpty(HidHideService.LastPnpDump) ? "(not scanned yet)" : HidHideService.LastPnpDump),
+                ("Restarts refused by Windows", HidHideService.LastVetoes.Count == 0 ? "none" : string.Join("\n", HidHideService.LastVetoes)),
                 ("HIDMaestro", $"Driver installed: {Components.IsHidMaestroDriverInstalled()}  Version {Components.HidMaestroVersion()}"),
                 ("Visibility", visibility),
                 ("Log", string.Join("\n", Log.Recent())),

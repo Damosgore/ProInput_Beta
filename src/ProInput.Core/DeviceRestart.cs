@@ -1,0 +1,61 @@
+namespace ProInput;
+
+/// <summary>Which Plug-and-Play nodes of a pad may be hidden and restarted, and how to read a node's state.
+/// A restart rebuilds a node's driver stack so HidHide's filter applies. It is only safe on nodes that games read through (HID collections, the XInput
+/// interface). Restarting other functions of the same pad (the audio of a DualSense or DualShock 4, the USB device itself) is pointless for hiding and,
+/// when Windows holds them open, leaves them stopped until a reboot ("problem code 14"), which is how a pad could vanish after ProInput was stopped.</summary>
+public static class DeviceRestart
+{
+    /// <summary>Device classes that games never read a pad through: never hidden, never restarted.</summary>
+    static readonly string[] IgnoredClasses = ["MEDIA", "AudioEndpoint", "SoftwareComponent", "SoftwareDevice", "Bluetooth", "Image", "Camera", "Net", "Ports", "Biometric"];
+
+    public static bool IgnoredClass(string? cls) => !string.IsNullOrWhiteSpace(cls) && IgnoredClasses.Any(c => string.Equals(c, cls.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Nodes created by software (ProInput's own virtual pad under ROOT\…, HIDMaestro, software devices): never hidden, never restarted.</summary>
+    public static bool IsSoftwareNode(string id) =>
+        id.Contains("HIDMAESTRO", StringComparison.OrdinalIgnoreCase) || id.StartsWith(@"SWD\", StringComparison.OrdinalIgnoreCase) || id.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True for a node whose restart is useful and safe: a HID collection (HID\…) or an interface of the USB pad (USB\…&amp;MI_xx, USB\…&amp;IG_xx).
+    /// Never the USB device itself (Windows then asks for a reboot on composite pads), never a Bluetooth link, never a software node, never an ignored class.</summary>
+    public static bool IsRestartable(string id, string? cls = null)
+    {
+        if (string.IsNullOrWhiteSpace(id) || IsSoftwareNode(id) || IgnoredClass(cls)) return false;
+        if (id.StartsWith(@"HID\", StringComparison.OrdinalIgnoreCase)) return true;
+        if (id.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase))
+            return id.Contains("&MI_", StringComparison.OrdinalIgnoreCase) || id.Contains("&IG_", StringComparison.OrdinalIgnoreCase);
+        return false;
+    }
+
+    /// <summary>Restart targets kept, in order and without duplicates.</summary>
+    public static List<string> Filter(IEnumerable<string> ids) =>
+        [.. ids.Where(i => IsRestartable(i)).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    // Device Manager problem codes that matter here (cfg.h)
+    public const uint ProblemFailedStart = 10, ProblemNeedRestart = 14, ProblemDisabled = 22, ProblemWillBeRemoved = 21, ProblemHeldForEject = 47;
+
+    /// <summary>A stopped node that ProInput can start again itself (held after a removal, or stuck in a failed start).</summary>
+    public static bool Repairable(uint problem) => problem is ProblemHeldForEject or ProblemFailedStart or ProblemWillBeRemoved;
+
+    /// <summary>A stopped node that only a replug or a reboot brings back.</summary>
+    public static bool NeedsReplug(uint problem) => problem == ProblemNeedRestart;
+
+    public static string Describe(uint problem) => problem switch
+    {
+        0 => "ok",
+        ProblemFailedStart => "code 10 (failed to start)",
+        ProblemNeedRestart => "code 14 (needs a restart)",
+        ProblemWillBeRemoved => "code 21 (being removed)",
+        ProblemDisabled => "code 22 (disabled)",
+        ProblemHeldForEject => "code 47 (held after removal)",
+        _ => "code " + problem,
+    };
+}
+
+/// <summary>What happened to one node asked to restart.</summary>
+public enum RestartOutcome { Restarted, Vetoed, Absent, Failed }
+
+/// <summary>State of one Plug-and-Play node: present in the tree, started, and its problem code (0 = none).</summary>
+public readonly record struct DevNodeState(bool Present, bool Started, uint Problem)
+{
+    public bool HasProblem => Problem != 0;
+}

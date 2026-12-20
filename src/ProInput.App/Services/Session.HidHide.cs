@@ -51,11 +51,33 @@ internal sealed partial class Session
         if (r.Changed && owned is { RestartTargets.Count: > 0 })
         {
             var sig = hiddenSig ?? Settings.LastPad;
-            if (reopen && sig != null) await Bridge.Close();
+            if (reopen && sig != null) await Bridge.CloseAll();
             await HidHideService.RestartDevicesAsync(owned.RestartTargets);
             if (reopen && sig != null) await Bridge.OpenBest(sig, 8000);
         }
         return r;
+    }
+
+    /// <summary>Said to the user after the pad was given back when part of it stays stopped (null when all is well).</summary>
+    public string? ReleaseNotice { get; private set; }
+
+    /// <summary>Every node ProInput hid or restarted for the pad, read before the release (the ownership file is deleted by a full restore).</summary>
+    List<string> PadNodeIds()
+    {
+        var owned = HidHideOwned.Load(HidHideService.OwnedFile);
+        return owned == null ? [] : [.. owned.Devices.Concat(owned.RestartTargets).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>After the pad was given back: starts again any of its nodes left stopped, and tells the user when a replug (or a reboot) is still needed.</summary>
+    async Task CheckPadNodesAsync(List<string> ids)
+    {
+        if (ids.Count == 0) return;
+        try
+        {
+            var stuck = await HidHideService.RepairStoppedAsync(ids);
+            if (stuck.Count > 0) ReleaseNotice = Loc.T("msg.pad_stopped");
+        }
+        catch (Exception e) { Log.Handled("Checking the pad's devices after the release", e); }
     }
 
     /// <summary>At start-up: a journal, an ownership file or a power backup left by a previous run means it did not finish cleanly. Puts everything back
@@ -66,15 +88,17 @@ internal sealed partial class Session
     {
         var j = SessionJournal.Load();
         if (j != null) Log.Warn($"Previous session did not finish cleanly: phase {j.Phase}, started {j.StartedUtc:u}, pending [{string.Join(", ", j.Pending)}]");
-        var c = new Cleanup();
+        var c = new Cleanup(); var padNodes = PadNodeIds();
         if (HidHide != null && HidHideService.HasOwnedChanges)
         {
             Log.Warn("Releasing the pad left hidden by a previous session");
             await c.Step("hidhide", ReleasePadAsync);
         }
+        if (j != null) await CheckPadNodesAsync(padNodes);
         await StopPowerAsync(c);
         if (j == null && c.Failures.Count == 0) return;
         if (!Settle(c)) RecoveryNotice = Loc.T("msg.cleanup.incomplete", string.Join("\n", c.Failures));
+        else if (ReleaseNotice != null) RecoveryNotice = ReleaseNotice;
     }
 
     /// <summary>Looks at the system from a non-allowed process (what a game sees).</summary>

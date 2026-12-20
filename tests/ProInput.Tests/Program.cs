@@ -1039,5 +1039,21 @@ Test("settings v6: saved by theme, flat files from v5 still load", () =>
     var tmp = Path.Combine(Path.GetTempPath(), "pi-v6-" + Guid.NewGuid().ToString("N") + ".json"); l.Save(tmp);
     var again = AppSettings.Load(tmp); File.Delete(tmp); True(again == l, "saved and reloaded identically");
 });
+Test("device restarts: only HID collections and pad interfaces, never audio, USB devices, Bluetooth links or virtual nodes", () =>
+{
+    True(DeviceRestart.IsRestartable(@"HID\VID_054C&PID_0CE6&MI_03\7&1a2b3c&0&0000"), "DualSense HID collection");
+    True(DeviceRestart.IsRestartable(@"HID\{00001124-0000-1000-8000-00805f9b34fb}_VID&0002054c_PID&0ce6\8&abc&0&0000"), "Bluetooth HID collection");
+    True(DeviceRestart.IsRestartable(@"USB\VID_054C&PID_0CE6&MI_03\6&2f&0&0003", "HIDClass"), "USB HID interface");
+    True(DeviceRestart.IsRestartable(@"USB\VID_045E&PID_0B12&IG_00\6&1&0&0000"), "XInput interface");
+    True(!DeviceRestart.IsRestartable(@"USB\VID_054C&PID_0CE6&MI_00\6&2f&0&0000", "MEDIA"), "DualSense audio");
+    True(!DeviceRestart.IsRestartable(@"USB\VID_054C&PID_0CE6\SERIAL123"), "USB device itself");
+    True(!DeviceRestart.IsRestartable(@"BTHENUM\{00001124-0000-1000-8000-00805f9b34fb}_VID&0002054c_PID&0ce6\9&1&0"), "Bluetooth link");
+    True(!DeviceRestart.IsRestartable(@"ROOT\VID_054C&PID_0CE6\HM_0000") && !DeviceRestart.IsRestartable(@"HID\HIDMAESTRO&COL01\1") && !DeviceRestart.IsRestartable(@"SWD\MMDEVAPI\x"), "virtual and software nodes");
+    True(DeviceRestart.IgnoredClass("AudioEndpoint") && DeviceRestart.IgnoredClass(" media ") && !DeviceRestart.IgnoredClass("HIDClass") && !DeviceRestart.IgnoredClass(null), "ignored classes");
+    var f = DeviceRestart.Filter([@"HID\A\1", @"hid\a\1", @"USB\VID_1&PID_2\S", @"USB\VID_1&PID_2&MI_01\x"]);
+    True(f.Count == 2 && f[0] == @"HID\A\1" && f[1] == @"USB\VID_1&PID_2&MI_01\x", "filter keeps order, drops duplicates and USB devices");
+    True(DeviceRestart.Repairable(47) && DeviceRestart.Repairable(10) && !DeviceRestart.Repairable(14) && !DeviceRestart.Repairable(22) && DeviceRestart.NeedsReplug(14), "which stopped nodes ProInput starts again");
+    True(DeviceRestart.Describe(14).Contains("14") && DeviceRestart.Describe(0) == "ok", "described for the report");
+});
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

@@ -40,6 +40,8 @@ internal sealed partial class Bridge : IDisposable
     volatile Device[] devices = [];
     IntPtr pad, joystick; HMContext? ctx; HMController? ctrl; BridgeState state = BridgeState.Init; string error = "";
     bool initialized, rumbleOk = true;
+    /// <summary>SDL's gamepad subsystem was shut down by CloseAll; the next scan starts it again.</summary>
+    bool sdlDown;
     volatile bool forwardRumble = true;
     // which pad the games see (set before StartVirtual) and where the extra buttons go
     volatile VirtualPadInfo wantedPad = VirtualPads.Xbox360; VirtualPadInfo activePad = VirtualPads.Xbox360;

@@ -119,6 +119,7 @@ internal sealed partial class Session
     async Task<int> HideAsync(PadSignature sig, HideLevel level, List<string> warnings, IProgress<string>? progress)
     {
         var hh = HidHide!;
+        try { await hh.UnhideSoftwareNodesAsync(); } catch (Exception e) { Log.Handled("Removing virtual-pad entries from the hide list", e); }
         var plan = await hh.PlanAsync(sig, level);
         PadSignature target = sig;
         if (plan.IsEmpty && PadIdentity.IsGenericXInput(sig))
@@ -139,12 +140,13 @@ internal sealed partial class Session
         hiddenSig = sig;
         // Only nodes whose hide is NEW need a stack rebuild. Restarting an already-hidden XInput node can make Windows ask for a reboot and drop the pad.
         var added = plan.Entries.Where(e => !before.IsHidden(e.Path)).Select(e => e.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var targets = plan.RestartTargets.Where(t => added.Contains(t) && !(t.StartsWith("USB\\", StringComparison.OrdinalIgnoreCase) && !t.Contains("&MI_", StringComparison.OrdinalIgnoreCase) && !t.Contains("&IG_", StringComparison.OrdinalIgnoreCase))).ToList();
+        var targets = plan.RestartTargets.Where(added.Contains).ToList();      // already limited to HID collections and pad interfaces (DeviceRestart)
         if (anyNew)
         {   // the filter only attaches when the device stack is rebuilt
             progress?.Report("msg.restart_dev");
-            await Bridge.Close();
-            if (targets.Count > 0) await HidHideService.RestartDevicesAsync(targets);
+            if (targets.Count > 0) await Bridge.CloseAll(); else await Bridge.Close();
+            if (targets.Count > 0 && !await HidHideService.RestartDevicesAsync(targets) && HidHideService.LastVetoes.Count > 0 && !warnings.Contains("msg.restart_vetoed"))
+                warnings.Add("msg.restart_vetoed");     // Windows kept the pad running (in use): nothing is lost, one replug finishes the hide
             if (!await Bridge.OpenBest(sig, 6000))
             {   // Windows would not rebuild the pad on its own (XInput pads): ask for ONE replug and carry on automatically
                 progress?.Report("msg.replug");
@@ -184,11 +186,13 @@ internal sealed partial class Session
 
     async Task DeactivateCoreAsync()
     {
-        Mark(SessionJournal.Stopping); LastVerdict = null;
+        Mark(SessionJournal.Stopping); LastVerdict = null; ReleaseNotice = null;
         var c = new Cleanup();
         await c.Step("virtual pad", async () => { if (Bridge.Snapshot.Virtual) await Bridge.StopVirtual(); });
         await StopPowerAsync(c);
+        var padNodes = PadNodeIds();
         await c.Step("hidhide", async () => { var r = await ReleasePadCoreAsync(); if (!r.Complete) throw new InvalidOperationException(string.Join(", ", r.Notes)); });
+        await CheckPadNodesAsync(padNodes);
         if (!Settle(c)) throw new InvalidOperationException(Loc.T("msg.cleanup.incomplete", string.Join("\n", c.Failures)));
     }
 }

@@ -1,4 +1,23 @@
-# ProInput 0.12.2 — Journal des versions / Changelog
+# ProInput 0.12.3 — Journal des versions / Changelog
+
+## Manette perdue après l'arrêt, double manette / Pad lost after stopping, double pad (0.12.3)
+
+**FR**
+- Le redémarrage des périphériques de la manette (nécessaire pour que le masquage s'applique) ne passe plus d'abord par `pnputil /restart-device`. Quand Windows utilisait la manette, pnputil l'arrêtait quand même et la laissait en attente d'un redémarrage du PC (code 3010, « code 14 » dans le Gestionnaire de périphériques) : la manette disparaissait, y compris après l'arrêt de ProInput. ProInput demande maintenant le retrait à Windows ; s'il est refusé, rien n'est arrêté, la manette continue de fonctionner et ProInput demande de la débrancher puis rebrancher une fois. Le journal indique qui a refusé.
+- Avant ce redémarrage, ProInput ferme aussi les accès que SDL garde ouverts sur les manettes PlayStation (et autres manettes lues en HID) : c'était ProInput lui-même qui bloquait le redémarrage.
+- Seuls les nœuds utiles sont redémarrés : collections HID et interfaces de la manette. Plus jamais l'audio d'une DualSense/DualShock 4, le périphérique USB lui-même ni la liaison Bluetooth.
+- Une manette virtuelle PlayStation a le même VID/PID que la vraie : ses propres nœuds pouvaient être masqués avec la vraie manette (jeux sans aucune manette, ou deux manettes). Ils sont maintenant exclus, et les entrées de ce type laissées par une version précédente sont retirées de la liste HidHide.
+- À l'arrêt, au démarrage après une session interrompue et dans ProInput Recovery : les nœuds de la manette restés arrêtés sont relancés ; si Windows exige un rebranchement, un message le dit.
+- Rapport de diagnostic : état de chaque nœud de la manette (démarré, arrêté, code de problème, virtuel) et redémarrages refusés.
+
+**EN**
+- Restarting the pad's devices (needed for the hide to apply) no longer goes through `pnputil /restart-device` first. When Windows was using the pad, pnputil stopped it anyway and left it waiting for a PC restart (exit 3010, "code 14" in Device Manager): the pad vanished, also after ProInput was stopped. ProInput now asks Windows for the removal; if it is refused nothing is stopped, the pad keeps working and ProInput asks for one replug. The log says who refused.
+- Before that restart ProInput also closes the handles SDL keeps open on PlayStation pads (and other pads read as HID): ProInput itself was blocking the restart.
+- Only useful nodes are restarted: HID collections and the pad's interfaces. Never the audio of a DualSense/DualShock 4, the USB device itself or the Bluetooth link.
+- A virtual PlayStation pad has the real pad's VID/PID: its own nodes could be hidden along with the real pad (games with no pad at all, or two pads). They are now excluded, and such entries left by an earlier version are removed from the HidHide list.
+- When stopping, when starting after an interrupted session and in ProInput Recovery: pad nodes left stopped are started again; when Windows needs a replug, a message says so.
+- Diagnostic report: state of each node of the pad (started, stopped, problem code, virtual) and refused restarts.
+
 
 ## Résolution comptée sur l'axe complet / Resolution counted over the full axis (0.12.2)
 

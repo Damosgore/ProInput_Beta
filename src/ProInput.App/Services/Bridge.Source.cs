@@ -11,6 +11,11 @@ internal sealed partial class Bridge
 
     void ScanInternal()
     {
+        if (sdlDown)
+        {
+            if (!SDL.SDL_InitSubSystem(SDL.INIT_GAMEPAD)) { Log.Warn("SDL gamepad subsystem did not start again: " + SDL.Error()); return; }
+            sdlDown = false; Log.Info("SDL gamepad subsystem started again");
+        }
         SDL.SDL_UpdateGamepads();
         var list = SDL.SDL_GetGamepads(out int count);
         try
@@ -58,6 +63,15 @@ internal sealed partial class Bridge
     }
 
     public Task Close() => Post(() => { StopInternal(); ClosePad(); Current = null; state = BridgeState.Idle; return 0; });
+
+    /// <summary>Closes the pad AND every device SDL keeps open on its own (it holds PlayStation and other HIDAPI pads open even when no gamepad is opened).
+    /// Used before restarting the pad's device nodes: otherwise Windows refuses the restart because of ProInput itself. The next scan starts SDL again.</summary>
+    public Task CloseAll() => Post(() =>
+    {
+        StopInternal(); ClosePad(); Current = null; state = BridgeState.Idle;
+        if (initialized && !sdlDown) { lock (sdlGate) SDL.SDL_QuitSubSystem(SDL.INIT_GAMEPAD); sdlDown = true; Log.Info("SDL gamepad subsystem closed for the device restart"); }
+        return 0;
+    });
 
     void ClosePad() { if (pad != IntPtr.Zero) { StopRumble(); lock (sdlGate) { pumpPad = IntPtr.Zero; SDL.SDL_CloseGamepad(pad); pad = IntPtr.Zero; joystick = IntPtr.Zero; } } }
 

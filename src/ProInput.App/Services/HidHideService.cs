@@ -60,7 +60,7 @@ internal sealed class HidHideService
     {
         var list = new List<(string, string, string)>();
         if (vid == 0) return list;
-        string script = $"Get-PnpDevice -PresentOnly | Where-Object {{ $_.InstanceId -like '*VID_{vid:X4}&PID_{pid:X4}*' }} | ForEach-Object {{ $_.InstanceId + '|' + $_.Class + '|' + $_.FriendlyName }}";
+        string script = $"Get-PnpDevice -PresentOnly | Where-Object {{ $_.InstanceId -like '*VID_{vid:X4}&PID_{pid:X4}*' }} | ForEach-Object {{ $_.InstanceId + '|' + $_.Class + '|' + $_.FriendlyName + '|' + $_.Status + '|' + $_.Problem }}";
         string enc = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
         try
         {
@@ -70,7 +70,7 @@ internal sealed class HidHideService
                 var p = line.Split('|');
                 if (p.Length >= 3) list.Add((p[0], p[1], p[2]));
             }
-            LastPnpDump = string.Join("\n", list.Select(x => $"{x.Item1}  [{x.Item2}]  {x.Item3}"));
+            LastPnpDump = string.Join("\n", list.Select(x => { var st = DevNode.State(x.Item1); return $"{x.Item1}  [{x.Item2}]  {x.Item3}  ({(st.Present ? (st.Started ? "started" : "stopped") : "absent")}, {DeviceRestart.Describe(st.Problem)}{(DevNode.IsUnderSoftwareRoot(x.Item1) ? ", virtual" : "")})"; }));
             Log.Info("PnP nodes of this pad:\n" + LastPnpDump);
         }
         catch (Exception ex) { Log.Warn("PnP scan failed: " + ex.Message); }
@@ -87,13 +87,15 @@ internal sealed class HidHideService
         var entries = plan.Entries.ToList(); var restart = plan.RestartTargets.ToList();
         foreach (var (id, cls, name) in await PnpNodesAsync(pad.Vid, pad.Pid))
         {
-            if (id.Contains("HIDMAESTRO", StringComparison.OrdinalIgnoreCase) || id.StartsWith(@"SWD\", StringComparison.OrdinalIgnoreCase) || id.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase)) continue;
+            // never the virtual pad (a virtual PlayStation pad has the real pad's VID/PID: its HID node sits under ProInput's ROOT\ node), never audio and the like
+            if (DeviceRestart.IsSoftwareNode(id) || DeviceRestart.IgnoredClass(cls) || DevNode.IsUnderSoftwareRoot(id)) continue;
             if (entries.Any(e => string.Equals(e.Path, id, StringComparison.OrdinalIgnoreCase))) continue;
             entries.Add(new(id, "PNP:" + cls, name));
-            // interface-level nodes are safe to restart; the USB root device is not (Windows then asks for a reboot)
-            bool root = id.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase) && !id.Contains("&MI_", StringComparison.OrdinalIgnoreCase) && !id.Contains("&IG_", StringComparison.OrdinalIgnoreCase);
-            if (!root && !restart.Contains(id, StringComparer.OrdinalIgnoreCase)) restart.Add(id);
+            if (DeviceRestart.IsRestartable(id, cls) && !restart.Contains(id, StringComparer.OrdinalIgnoreCase)) restart.Add(id);
         }
+        // the same check on the HidHide inventory's own entries (it already skips nodes whose container is a software node)
+        entries.RemoveAll(e => DevNode.IsUnderSoftwareRoot(e.Path));
+        restart = [.. DeviceRestart.Filter(restart).Where(t => entries.Any(e => string.Equals(e.Path, t, StringComparison.OrdinalIgnoreCase)))];
         return new HidePlan(entries, restart, plan.MatchedDevices);
     }
 
@@ -152,22 +154,75 @@ internal sealed class HidHideService
     /// <summary>Re-enumerates devices so a changed hide list takes effect without replugging.</summary>
     public static bool RebootPending { get; set; }
 
+    /// <summary>Nodes whose last restart Windows refused, with who refused (empty when all restarted). Shown to the user and in the report.</summary>
+    public static List<string> LastVetoes { get; } = [];
+
+    /// <summary>Rebuilds the driver stack of each node so a changed hide list takes effect. Only safe nodes are touched (DeviceRestart.IsRestartable),
+    /// with a removal Windows may refuse without harm (DevNode.Restart). pnputil is used only when the Configuration Manager itself fails.</summary>
     public static async Task<bool> RestartDevicesAsync(IEnumerable<string> instanceIds)
     {
-        bool ok = true; var absent = new List<string>();
-        foreach (var id in instanceIds.Distinct(StringComparer.OrdinalIgnoreCase))
+        bool ok = true; var absent = new List<string>(); LastVetoes.Clear();
+        foreach (var id in DeviceRestart.Filter(instanceIds))
         {
-            try
+            var outcome = await Task.Run(() => { var o = DevNode.Restart(id, out var d); return (o, d); });
+            switch (outcome.o)
             {
-                var (code, o, e) = await Admin.RunAsync("pnputil.exe", $"/restart-device \"{id}\"", 30000);
-                if (code == PadIdentity.NotConnectedExit) { absent.Add(id); continue; }      // a pad from an earlier session that is unplugged now: nothing to restart
-                Log.Info($"pnputil restart {id}: exit {code} {o.Trim()} {e.Trim()}");
-                if (code == 3010 || code == 1641) RebootPending = true;
-                else if (code != 0) ok = false;
+                case RestartOutcome.Absent: absent.Add(id); break;
+                case RestartOutcome.Restarted: Log.Info($"Device restarted: {id}"); break;
+                case RestartOutcome.Vetoed:
+                    Log.Warn($"Windows refused to restart {id} ({outcome.d}); it keeps running, the hide takes effect at the next replug");
+                    LastVetoes.Add($"{id} ({outcome.d})"); ok = false; break;
+                default:
+                    Log.Warn($"Device restart failed for {id}: {outcome.d}; trying pnputil");
+                    ok &= await PnputilRestartAsync(id);
+                    break;
             }
-            catch (Exception ex) { Log.Warn("pnputil failed: " + ex.Message); ok = false; }
         }
-        if (absent.Count > 0) Log.Info($"pnputil: {absent.Count} device(s) not connected, nothing to restart (pads from earlier sessions)");
+        if (absent.Count > 0) Log.Info($"{absent.Count} device(s) not connected, nothing to restart (pads from earlier sessions)");
         return ok;
+    }
+
+    static async Task<bool> PnputilRestartAsync(string id)
+    {
+        try
+        {
+            var (code, o, e) = await Admin.RunAsync("pnputil.exe", $"/restart-device \"{id}\"", 30000);
+            if (code == PadIdentity.NotConnectedExit) return true;
+            Log.Info($"pnputil restart {id}: exit {code} {o.Trim()} {e.Trim()}");
+            if (code == 3010 || code == 1641) { RebootPending = true; return false; }
+            return code == 0;
+        }
+        catch (Exception ex) { Log.Warn("pnputil failed: " + ex.Message); return false; }
+    }
+
+    /// <summary>Nodes of a hidden pad that are stopped: repairs those ProInput can start again, returns those that need a replug (or a reboot).</summary>
+    public static async Task<List<string>> RepairStoppedAsync(IEnumerable<string> ids)
+    {
+        var stuck = new List<string>();
+        foreach (var id in ids.Where(i => !DeviceRestart.IsSoftwareNode(i)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var before = DevNode.State(id);
+            // only the states a restart can leave behind; others (no driver for an unused interface, disabled by the user…) are not ProInput's doing
+            if (!before.Present || !(DeviceRestart.Repairable(before.Problem) || DeviceRestart.NeedsReplug(before.Problem))) continue;
+            var after = DeviceRestart.Repairable(before.Problem) ? await Task.Run(() => DevNode.Repair(id)) : before;
+            Log.Warn($"Pad node stopped: {id}, {DeviceRestart.Describe(before.Problem)}" + (after.HasProblem ? $", still {DeviceRestart.Describe(after.Problem)}" : ", started again"));
+            if (after.HasProblem) stuck.Add(id);
+        }
+        return stuck;
+    }
+
+    /// <summary>Takes out of the hide list the entries this program added for nodes that belong to a virtual pad (an older version could hide the HID node
+    /// of a virtual PlayStation pad, which has the real pad's VID/PID: games then lost the virtual pad too).</summary>
+    public async Task<int> UnhideSoftwareNodesAsync()
+    {
+        var owned = HidHideOwned.Load(OwnedFile);
+        if (owned == null) return 0;
+        var state = await ReadStateAsync();
+        var bad = owned.Devices.Where(d => state.IsHidden(d) && (DeviceRestart.IsSoftwareNode(d) || DevNode.IsUnderSoftwareRoot(d))).ToList();
+        if (bad.Count == 0) return 0;
+        await RunAsync("", string.Join("\r\n", bad.Select(d => $"--dev-unhide \"{d}\"")) + "\r\n");
+        (owned with { Devices = [.. owned.Devices.Except(bad, StringComparer.OrdinalIgnoreCase)], RestartTargets = [.. owned.RestartTargets.Except(bad, StringComparer.OrdinalIgnoreCase)] }).Save(OwnedFile);
+        Log.Warn($"HidHide: {bad.Count} entr{(bad.Count > 1 ? "ies" : "y")} of a virtual pad removed from the hide list" + string.Concat(bad.Select(b => "\n    " + b)));
+        return bad.Count;
     }
 }

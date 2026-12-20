@@ -257,7 +257,7 @@ internal sealed class MainWindow : Window
         if (session.Busy) return;
         try
         {
-            if (session.Bridge.Snapshot.Virtual) { manualStop = true; await session.DeactivateAsync(); Toast(""); return; }
+            if (session.Bridge.Snapshot.Virtual) { manualStop = true; await session.DeactivateAsync(); Toast(session.ReleaseNotice ?? ""); if (session.ReleaseNotice is { } rn) Ui.Info(rn); return; }
             if (padCombo.SelectedItem is not Device d) return;
             if (!Admin.IsElevated()) { Ui.Error(Loc.T("state.needadmin")); return; }
             if (d.LooksVirtual) { Ui.Error(Loc.T("msg.wrongsrc")); return; }

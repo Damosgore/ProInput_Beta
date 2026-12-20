@@ -8,6 +8,8 @@ internal static class SDL
     public const uint INIT_GAMEPAD = 0x00002000;
     [DllImport(D, CallingConvention = CallingConvention.Cdecl)][return: MarshalAs(UnmanagedType.I1)] public static extern bool SDL_Init(uint flags);
     [DllImport(D, CallingConvention = CallingConvention.Cdecl)] public static extern void SDL_Quit();
+    [DllImport(D, CallingConvention = CallingConvention.Cdecl)][return: MarshalAs(UnmanagedType.I1)] public static extern bool SDL_InitSubSystem(uint flags);
+    [DllImport(D, CallingConvention = CallingConvention.Cdecl)] public static extern void SDL_QuitSubSystem(uint flags);
     [DllImport(D, CallingConvention = CallingConvention.Cdecl)][return: MarshalAs(UnmanagedType.I1)] public static extern bool SDL_SetHint([MarshalAs(UnmanagedType.LPUTF8Str)] string name, [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
     [DllImport(D, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr SDL_GetError();
     [DllImport(D, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr SDL_GetGamepads(out int count);

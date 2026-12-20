@@ -1,6 +1,6 @@
 ; Inno Setup 6 script. Build first with build.cmd, then: ISCC installer\ProInput.iss
 #define AppName "ProInput"
-#define AppVer "0.12.2"
+#define AppVer "0.12.3"
 [Setup]
 AppId={{6B7A2F0E-52D4-4B53-9C0A-4C1D8E3A7F10}
 AppName={#AppName}

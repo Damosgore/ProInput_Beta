@@ -70,6 +70,17 @@ internal static class Recovery
         else items.Add(new(RecStatus.Ok, "HidHide", Loc.T("rec.hh.nothing")));
 
         try
+        {   // nodes of the pad left stopped (by a restart Windows could not finish, for instance): start them again, or say a replug is needed
+            var ids = new List<string>();
+            if (owned != null) ids.AddRange(owned.Devices.Concat(owned.RestartTargets));
+            if (AppSettings.Load(AppPaths.SettingsFile).LastPad is { Vid: > 0 } last) ids.AddRange((await HidHideService.PnpNodesAsync(last.Vid, last.Pid)).Select(n => n.Id));
+            var stuck = await HidHideService.RepairStoppedAsync(ids);
+            items.Add(stuck.Count == 0 ? new(RecStatus.Ok, Loc.T("rec.pad"), Loc.T("rec.pad.ok")) : new(RecStatus.Problem, Loc.T("rec.pad"), Loc.T("rec.pad.stuck", string.Join("\n", stuck))));
+            if (stuck.Count > 0) allOk = false;
+        }
+        catch (Exception e) { items.Add(new(RecStatus.Info, Loc.T("rec.pad"), e.Message)); }
+
+        try
         {
             if (PowerTuning.IsApplied)
             {
