@@ -1059,5 +1059,13 @@ Test("device restarts: only HID collections and pad interfaces, never audio, USB
     True(new DevNodeState(true, true, 0, true).NeedsReplug && new DevNodeState(true, false, 14).NeedsReplug && !new DevNodeState(true, true, 0).NeedsReplug, "a node waiting for a reboot (pnputil 3010) is never restarted again");
     True(new DevNodeState(true, true, 0, true).Describe().Contains("replug") && new DevNodeState(false, false, 0).Describe() == "absent", "state in the report");
 });
+Test("other applications allowed to see the real pad", () =>
+{
+    var st = new HidHideState(true, false, [@"C:\Program Files\ProInput\ProInput.exe", @"C:\Program Files\Nefarius Software Solutions\HidHide\x64\HidHideCLI.exe", @"C:\x\HidHideClient.exe",
+        @"C:\Program Files (x86)\Steam\steam.exe", @"C:\Program Files\Epic Games\rocketleague\Binaries\Win64\RocketLeague.exe", @"C:\old\RLInputLab.exe"], []);
+    var o = HidHideModel.OtherAllowedApps(st);
+    True(o.Count == 2 && o[0].EndsWith("steam.exe") && o[1].EndsWith("RocketLeague.exe"), "ProInput and HidHide tools are not reported");
+    True(HidHideModel.AppNames(o) == "steam.exe, RocketLeague.exe", "short names");
+});
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

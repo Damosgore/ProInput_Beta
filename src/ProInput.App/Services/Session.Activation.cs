@@ -54,7 +54,13 @@ internal sealed partial class Session
                 if (HidHide == null) warnings.Add("msg.hidehide_missing");
                 else
                 {
-                    try { hidden = await HideAsync(sig, HideLevel.Enhanced, warnings, progress); }
+                    try
+                    {
+                        hidden = await HideAsync(sig, HideLevel.Enhanced, warnings, progress);
+                        // applications HidHide lets see the real pad: each one gets two pads (games allowed for DS4Windows, Steam with Steam Input…)
+                        AllowedApps = HidHideModel.OtherAllowedApps(await HidHide.ReadStateAsync());
+                        if (AllowedApps.Count > 0) { warnings.Add("msg.allowlist_apps"); Log.Warn("HidHide lets these applications see the real pad: " + string.Join(", ", AllowedApps)); }
+                    }
                     catch (InvalidOperationException) when (HidHideService.RebootPending)
                     {   // Windows could not rebuild the pad's device stack without a reboot. The hide stays configured; it takes effect after a restart.
                         SaveSettings(x => x with { PersistentHide = true });

@@ -145,6 +145,18 @@ public static class HidHideModel
     }
 
     static readonly string[] OwnExeNames = ["ProInput.exe", "RLInputLab.exe"];
+    static readonly string[] HidHideToolNames = ["HidHideCLI.exe", "HidHideClient.exe"];
+
+    static string ExeName(string a) { int i = a.LastIndexOfAny(['\\', '/']); return i >= 0 ? a[(i + 1)..] : a; }
+
+    /// <summary>Applications other than ProInput and HidHide's own tools that HidHide lets see hidden pads. Each one sees the REAL pad next to the virtual one:
+    /// a game listed there (often added for DS4Windows) gets two pads, and Steam listed there re-creates the real pad for games through Steam Input.</summary>
+    public static List<string> OtherAllowedApps(HidHideState st) =>
+        [.. st.Apps.Where(a => !OwnExeNames.Concat(HidHideToolNames).Any(n => string.Equals(ExeName(a), n, StringComparison.OrdinalIgnoreCase)))
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>File names of those applications, for a short message.</summary>
+    public static string AppNames(IEnumerable<string> apps) => string.Join(", ", apps.Select(ExeName).Distinct(StringComparer.OrdinalIgnoreCase));
 
     /// <summary>Other copies of this program still allowed to see hidden devices: entries left by earlier versions or other build folders
     /// (ProInput.exe, or RLInputLab.exe for the oldest builds) at a path that is not the running one. Any other application is the user's and is never touched.</summary>

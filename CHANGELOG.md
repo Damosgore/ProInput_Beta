@@ -1,4 +1,15 @@
-# ProInput 0.12.6 — Journal des versions / Changelog
+# ProInput 0.12.7 — Journal des versions / Changelog
+
+## Applications qui voient la vraie manette / Apps that see the real pad (0.12.7)
+
+**FR**
+- À l'activation, ProInput signale les applications que HidHide autorise à voir la vraie manette (jeux, Steam, launchers… souvent ajoutés pour DS4Windows) : chacune voit deux manettes, et Steam autorisé recrée la vraie manette via Steam Input. Une fenêtre (une fois par lancement) explique comment les retirer dans HidHide Configuration Client. ProInput ne modifie jamais cette liste lui-même.
+- Le rapport de diagnostic liste ces applications.
+
+**EN**
+- On activation, ProInput reports the applications HidHide allows to see the real pad (games, Steam, launchers… often added for DS4Windows): each one sees two pads, and an allowed Steam re-creates the real pad through Steam Input. A dialog (once per run) explains how to remove them in HidHide Configuration Client. ProInput never changes that list itself.
+- The diagnostic report lists these applications.
+
 
 ## HidHide manquant, activation automatique / Missing HidHide, auto-activation (0.12.6)
 

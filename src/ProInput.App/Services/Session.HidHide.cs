@@ -58,6 +58,9 @@ internal sealed partial class Session
         return r;
     }
 
+    /// <summary>Applications other than ProInput that HidHide lets see the real pad, read at the last activation.</summary>
+    public List<string> AllowedApps { get; private set; } = [];
+
     /// <summary>Said to the user after the pad was given back when part of it stays stopped (null when all is well).</summary>
     public string? ReleaseNotice { get; private set; }
 

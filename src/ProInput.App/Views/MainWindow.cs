@@ -65,7 +65,18 @@ internal sealed class MainWindow : Window
 
     public void RequestQuit() { quitting = true; Close(); }
 
-    bool hidHideMissingShown;
+    bool hidHideMissingShown, allowedAppsShown;
+
+    /// <summary>An activation warning in words (the allowed-apps one carries the application names).</summary>
+    string Note(string key) => key == "msg.allowlist_apps" ? Loc.T(key, HidHideModel.AppNames(session.AllowedApps)) : Loc.T(key);
+
+    /// <summary>Applications HidHide lets see the real pad: explained once per run, since each of them shows two pads.</summary>
+    void WarnAllowedApps(List<string> warnings)
+    {
+        if (allowedAppsShown || !warnings.Contains("msg.allowlist_apps")) return;
+        allowedAppsShown = true;
+        Ui.Info(Loc.T("msg.allowlist_long", string.Join("\n", session.AllowedApps.Select(a => "• " + a))));
+    }
     /// <summary>Without HidHide the real pad stays visible next to the virtual one (two pads in games): said once per run in a dialog, not only in a toast.</summary>
     void WarnHidHideMissing(List<string> warnings)
     {
@@ -93,8 +104,8 @@ internal sealed class MainWindow : Window
             else
             {
                 autoFails = 0;
-                if (r.Warnings.Count > 0) Toast(string.Join("  ", r.Warnings.Select(k => Loc.T(k))));
-                WarnHidHideMissing(r.Warnings);
+                if (r.Warnings.Count > 0) Toast(string.Join("  ", r.Warnings.Select(Note)));
+                WarnHidHideMissing(r.Warnings); WarnAllowedApps(r.Warnings);
                 if (r.Verdict == VisibilityVerdict.StillVisible) Toast(Loc.T("diag.still"));
                 else if (r.Verdict == VisibilityVerdict.Unknown) Toast(Loc.T("diag.unknown"));
                 if (!session.Settings.StartupAsked) { AskStartup(); }
@@ -284,8 +295,8 @@ internal sealed class MainWindow : Window
             manualStop = false; autoFails = 0;
             var r = await session.ActivateAsync(d, progress);
             if (r.Warnings.Contains("msg.pad_reboot") && !session.Bridge.Snapshot.Connected) { Ui.Info(Loc.T("msg.pad_reboot")); await RescanAsync(); return; }
-            var notes = r.Warnings.Select(k => Loc.T(k)).ToList();
-            WarnHidHideMissing(r.Warnings);
+            var notes = r.Warnings.Select(Note).ToList();
+            WarnHidHideMissing(r.Warnings); WarnAllowedApps(r.Warnings);
             if (r.Hidden > 0) notes.Add(Loc.T("msg.hidden_ok", r.Hidden));
             Toast(string.Join("  ", notes));
             if (session.Bridge.Snapshot.Virtual && !session.Settings.StartupAsked && r.Verdict != VisibilityVerdict.StillVisible) AskStartup();

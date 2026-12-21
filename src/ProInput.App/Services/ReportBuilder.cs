@@ -24,6 +24,7 @@ internal static class ReportBuilder
                 ("Settings", session.Settings.ToJson()),
                 ("HidHide", hh + "\nOwned changes file: " + HidHideService.HasOwnedChanges),
                 ("PnP nodes", string.IsNullOrEmpty(HidHideService.LastPnpDump) ? "(not scanned yet)" : HidHideService.LastPnpDump),
+                ("Other apps allowed to see the real pad", session.AllowedApps.Count == 0 ? "none (or not activated yet)" : string.Join("\n", session.AllowedApps)),
                 ("Restarts refused by Windows", HidHideService.LastVetoes.Count == 0 ? "none" : string.Join("\n", HidHideService.LastVetoes)),
                 ("HIDMaestro", $"Driver installed: {Components.IsHidMaestroDriverInstalled()}  Version {Components.HidMaestroVersion()}"),
                 ("Visibility", visibility),
