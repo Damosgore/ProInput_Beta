@@ -1,4 +1,15 @@
-# ProInput 0.12.5 — Journal des versions / Changelog
+# ProInput 0.12.6 — Journal des versions / Changelog
+
+## HidHide manquant, activation automatique / Missing HidHide, auto-activation (0.12.6)
+
+**FR**
+- Quand HidHide n'est pas installé, une fenêtre le dit clairement à l'activation (y compris l'activation automatique) et renvoie à la page Accueil pour l'installer : sans lui, les jeux voient deux manettes. Avant, l'activation automatique ne l'affichait nulle part.
+- L'activation automatique comptait parfois une activation réussie comme un échec (« Auto-activate did not start the virtual pad ») et s'arrêtait après deux fois. Elle attend maintenant que la manette virtuelle soit réellement signalée, et affiche ses avertissements.
+
+**EN**
+- When HidHide is not installed, a dialog says so clearly on activation (auto-activation included) and points to the Home page to install it: without it, games see two pads. Auto-activation used to show this nowhere.
+- Auto-activation sometimes counted a working start as a failure ("Auto-activate did not start the virtual pad") and gave up after two. It now waits until the virtual pad is really reported, and shows its warnings.
+
 
 ## Correctif masquage / Hiding fix (0.12.5)
 

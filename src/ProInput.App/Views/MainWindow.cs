@@ -65,6 +65,16 @@ internal sealed class MainWindow : Window
 
     public void RequestQuit() { quitting = true; Close(); }
 
+    bool hidHideMissingShown;
+    /// <summary>Without HidHide the real pad stays visible next to the virtual one (two pads in games): said once per run in a dialog, not only in a toast.</summary>
+    void WarnHidHideMissing(List<string> warnings)
+    {
+        if (hidHideMissingShown || !warnings.Contains("msg.hidehide_missing")) return;
+        hidHideMissingShown = true;
+        Ui.Info(Loc.T("msg.hidehide_missing_long"));
+        Navigate("home");
+    }
+
     /// <summary>Plug and play: the app has been activated by hand once (driver accepted), so from then on a known pad starts the virtual pad by itself.</summary>
     async Task TryAutoActivateAsync()
     {
@@ -77,10 +87,14 @@ internal sealed class MainWindow : Window
         {
             Log.Info("Auto-activate: " + d.Signature.Name);
             var r = await session.ActivateAsync(d);
+            // the input loop publishes its snapshot a moment after the virtual pad starts: without this wait a working start was counted as a failure
+            for (int i = 0; i < 40 && !session.Bridge.Snapshot.Virtual; i++) await Task.Delay(50);
             if (!session.Bridge.Snapshot.Virtual) { autoFails++; Log.Warn("Auto-activate did not start the virtual pad"); }
             else
             {
                 autoFails = 0;
+                if (r.Warnings.Count > 0) Toast(string.Join("  ", r.Warnings.Select(k => Loc.T(k))));
+                WarnHidHideMissing(r.Warnings);
                 if (r.Verdict == VisibilityVerdict.StillVisible) Toast(Loc.T("diag.still"));
                 else if (r.Verdict == VisibilityVerdict.Unknown) Toast(Loc.T("diag.unknown"));
                 if (!session.Settings.StartupAsked) { AskStartup(); }
@@ -271,6 +285,7 @@ internal sealed class MainWindow : Window
             var r = await session.ActivateAsync(d, progress);
             if (r.Warnings.Contains("msg.pad_reboot") && !session.Bridge.Snapshot.Connected) { Ui.Info(Loc.T("msg.pad_reboot")); await RescanAsync(); return; }
             var notes = r.Warnings.Select(k => Loc.T(k)).ToList();
+            WarnHidHideMissing(r.Warnings);
             if (r.Hidden > 0) notes.Add(Loc.T("msg.hidden_ok", r.Hidden));
             Toast(string.Join("  ", notes));
             if (session.Bridge.Snapshot.Virtual && !session.Settings.StartupAsked && r.Verdict != VisibilityVerdict.StillVisible) AskStartup();
