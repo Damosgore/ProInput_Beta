@@ -63,15 +63,52 @@ internal sealed partial class Bridge
 
     static Wire EncodeWire(in State s) => Wire.From(s.L.X, s.L.Y, s.R.X, s.R.Y, s.LT, s.RT, s.Buttons);
 
-    void StopInternal()
+    /// <summary>Removes the virtual pads of ProInput runs that ended without removing theirs (crash, power cut, a pad something held open): games still see them, and
+    /// ProInput could take one for the real pad. Never touches a pad of a program still running. Returns how many PlayStation ones are left.</summary>
+    public static int RemoveLeftovers()
+    {
+        try
+        {
+            if (!Components.IsHidMaestroDriverInstalled()) return 0;
+            int before = DevNode.VirtualHidPads().Length; var sw = Stopwatch.StartNew();
+            HMContext.RemoveAllVirtualControllers(HMCleanupScope.Orphaned, preserveInstall: true);
+            var left = DevNode.VirtualHidPads();
+            if (before > 0 || left.Length > 0) Log.Warn($"Virtual pads left by an earlier run: {before} found, {left.Length} still there after the cleanup ({sw.ElapsedMilliseconds} ms)" + string.Concat(left.Select(i => "\n    " + i)));
+            return left.Length;
+        }
+        catch (Exception e) { Log.Handled("Removing virtual pads left by an earlier run", e); return DevNode.VirtualHidPads().Length; }
+    }
+
+    /// <summary>Stops and removes the virtual pad. <paramref name="reopen"/>: the source is still wanted afterwards (preview).
+    /// SDL opens every PlayStation pad it sees, ProInput's own virtual one included, and Windows does not remove a device that a program holds open: the removal
+    /// waited 5 s for this very thread to let go, gave up, left the pad behind and the next activation added another one. So SDL lets go of everything first.</summary>
+    void StopInternal(bool reopen = true)
     {
         var c = ctrl; ctrl = null;
+        bool letGo = c != null && !activePad.XInput && initialized && !sdlDown; var source = pad != IntPtr.Zero ? Current : null;
+        if (letGo)
+        {
+            try { ClosePad(); lock (sdlGate) SDL.SDL_QuitSubSystem(SDL.INIT_GAMEPAD); sdlDown = true; } catch (Exception e) { Log.Handled("Closing SDL before removing the virtual pad", e); }
+        }
         if (c != null) { GcGuard.Exit(); global::ProInput.DriverBoost.Restore(); }
         try { if (joystick != IntPtr.Zero) SDL.SDL_RumbleJoystick(joystick, 0, 0, 0); } catch (Exception e) { Log.Handled("Stopping the rumble", e); }
         rumble.Set(0, 0); rumbleSeen = rumble.Read().Generation; rumbleSent = false;
         try { if (c != null) { c.OutputReceived -= OnOutput; c.OutputDecoded -= OnDecoded; try { c.SubmitState(default); } catch (Exception e) { Log.Handled("Sending a neutral state before removing the virtual pad", e); } c.Dispose(); } } catch (Exception e) { Log.Error("Dispose controller", e); }
         try { ctx?.Dispose(); } catch (Exception e) { Log.Error("Dispose context", e); }
         ctx = null;
+        if (!letGo) return;
+        if (DevNode.VirtualHidPads() is { Length: > 0 } left) Log.Warn("The virtual pad is still there after its removal, another program (Steam, a game) holds it open; it goes when that program closes, or at the next start of ProInput:" + string.Concat(left.Select(i => "\n    " + i)));
+        if (!reopen || quitting || source == null) return;
+        Device? again = null;
+        for (int i = 0; i < 6 && again == null; i++)
+        {
+            if (i > 0) Thread.Sleep(100);      // SDL may need a moment to list everything again
+            ScanInternal(); again = devices.FirstOrDefault(d => string.Equals(d.Path, source.Path, StringComparison.OrdinalIgnoreCase));
+        }
+        if (again == null) { Log.Info("The source is not back after the virtual pad was removed"); Current = null; return; }
+        pad = SDL.SDL_OpenGamepad(again.Id);
+        if (pad == IntPtr.Zero) { Log.Warn("Source not reopened: " + SDL.Error()); Current = null; return; }
+        joystick = SDL.SDL_GetGamepadJoystick(pad); Current = again;
     }
 
     static readonly HMButton[] map = [HMButton.A, HMButton.B, HMButton.X, HMButton.Y, HMButton.Back, HMButton.Guide, HMButton.Start,

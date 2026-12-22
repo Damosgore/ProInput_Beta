@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 namespace ProInput;
 
@@ -6,7 +7,7 @@ internal sealed record RecItem(RecStatus Status, string Title, string Detail);
 
 /// <summary>ProInput Recovery: gets the physical pad back even when the main program or its window no longer starts. It never uses the Session or the
 /// input engine. Inspect changes nothing; Restore undoes only what ProInput itself recorded (HidHide entries it added, its saved power settings) and
-/// reports whatever it could not resolve. It never purges HidHide, resets other settings, or removes a device or driver.</summary>
+/// reports whatever it could not resolve. It never purges HidHide, resets other settings, or removes a driver or a real device (only virtual pads whose program has ended).</summary>
 internal static class Recovery
 {
     public static async Task<List<RecItem>> InspectAsync()
@@ -79,6 +80,13 @@ internal static class Recovery
             if (stuck.Count > 0) allOk = false;
         }
         catch (Exception e) { items.Add(new(RecStatus.Info, Loc.T("rec.pad"), e.Message)); }
+
+        if (DevNode.VirtualHidPads().Length > 0 && !Process.GetProcessesByName("ProInput").Any(p => p.Id != Environment.ProcessId))
+        {   // virtual PlayStation pads still present while ProInput does not run
+            int left = await Task.Run(Bridge.RemoveLeftovers);
+            items.Add(left == 0 ? new(RecStatus.Ok, Loc.T("rec.ghosts"), Loc.T("rec.ghosts.ok")) : new(RecStatus.Problem, Loc.T("rec.ghosts"), Loc.T("rec.ghosts.left", left)));
+            if (left > 0) allOk = false;
+        }
 
         try
         {

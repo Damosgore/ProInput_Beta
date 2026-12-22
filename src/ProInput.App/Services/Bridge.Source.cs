@@ -26,7 +26,8 @@ internal sealed partial class Bridge
                 uint id = unchecked((uint)Marshal.ReadInt32(list, i * 4));
                 var d = new Device(id, SDL.Str(SDL.SDL_GetGamepadNameForID(id)), SDL.Str(SDL.SDL_GetGamepadPathForID(id)),
                     SDL.SDL_GetGamepadVendorForID(id), SDL.SDL_GetGamepadProductForID(id));
-                if (d.LooksVirtual) continue;   // never offer our own virtual pad as a source
+                seenIds[id] = d.Path;
+                if (d.LooksVirtual || UnderVirtualParent(d.Path)) continue;   // never offer our own virtual pad as a source
                 // a virtual PlayStation pad shares the real pad's VID/PID when the source is a PlayStation pad: while it runs, only the opened source stays
                 if (ctrl != null && !activePad.XInput && d.Vid == activePad.Vid && d.Pid == activePad.Pid && Current != null && !string.Equals(d.Path, Current.Path, StringComparison.OrdinalIgnoreCase)) continue;
                 arr.Add(d);
@@ -36,9 +37,17 @@ internal sealed partial class Bridge
         finally { if (list != IntPtr.Zero) SDL.SDL_free(list); }
     }
 
+    bool UnderVirtualParent(string path)
+    {
+        if (virtualPaths.TryGetValue(path, out bool v)) return v;
+        return virtualPaths[path] = DeviceRestart.InstanceFromPath(path) is { } inst && DevNode.IsUnderSoftwareRoot(inst);
+    }
+
     public Task<bool> Open(uint id) => Post(() =>
     {
         ClosePad();
+        if (sdlDown) ScanInternal();
+        if (devices.All(d => d.Id != id) && seenIds.TryGetValue(id, out var path) && devices.FirstOrDefault(d => string.Equals(d.Path, path, StringComparison.OrdinalIgnoreCase)) is { } same) id = same.Id;
         pad = SDL.SDL_OpenGamepad(id);
         if (pad == IntPtr.Zero) { error = SDL.Error(); Log.Warn("SDL_OpenGamepad failed: " + error); state = BridgeState.Error; return false; }
         joystick = SDL.SDL_GetGamepadJoystick(pad);
@@ -62,13 +71,13 @@ internal sealed partial class Bridge
         return false;
     }
 
-    public Task Close() => Post(() => { StopInternal(); ClosePad(); Current = null; state = BridgeState.Idle; return 0; });
+    public Task Close() => Post(() => { StopInternal(false); ClosePad(); Current = null; state = BridgeState.Idle; return 0; });
 
     /// <summary>Closes the pad AND every device SDL keeps open on its own (it holds PlayStation and other HIDAPI pads open even when no gamepad is opened).
     /// Used before restarting the pad's device nodes: otherwise Windows refuses the restart because of ProInput itself. The next scan starts SDL again.</summary>
     public Task CloseAll() => Post(() =>
     {
-        StopInternal(); ClosePad(); Current = null; state = BridgeState.Idle;
+        StopInternal(false); ClosePad(); Current = null; state = BridgeState.Idle;
         if (initialized && !sdlDown) { lock (sdlGate) SDL.SDL_QuitSubSystem(SDL.INIT_GAMEPAD); sdlDown = true; Log.Info("SDL gamepad subsystem closed for the device restart"); }
         return 0;
     });

@@ -26,6 +26,7 @@ internal sealed partial class Bridge
             if (sourceMode == "hid") { SDL.SDL_SetHint("SDL_JOYSTICK_WGI", "0"); SDL.SDL_SetHint("SDL_JOYSTICK_RAWINPUT", "0"); }
             else if (sourceMode == "raw") { SDL.SDL_SetHint("SDL_JOYSTICK_WGI", "0"); SDL.SDL_SetHint("SDL_JOYSTICK_RAWINPUT", "1"); }
             Log.Info("SDL source mode: " + sourceMode);
+            RemoveLeftovers();      // before SDL starts: it would open a virtual PlayStation pad left by an earlier run, and an open pad cannot be removed
             if (!SDL.SDL_Init(SDL.INIT_GAMEPAD)) throw new Exception(SDL.Error());
             initialized = true; ScanInternal(); state = BridgeState.Idle;
             Device? slotFor = null; int xslot = -1; bool sdlConnected = true; long lastSdl = 0, lostAt = 0, lastReopen = 0, lastStallLog = 0, allocEpoch = 0; PadSignature? lostSig = null;
@@ -157,7 +158,7 @@ internal sealed partial class Bridge
                         }
                         else
                         {
-                            StopInternal(); ClosePad(); Current = null; state = BridgeState.Disconnected; haveRaw = false; lostAt = 0;
+                            StopInternal(false); ClosePad(); Current = null; state = BridgeState.Disconnected; haveRaw = false; lostAt = 0;
                             Log.Warn("Source disconnected; virtual output removed");
                         }
                     }
@@ -232,7 +233,7 @@ internal sealed partial class Bridge
         catch (Exception e) { Log.Error("Engine thread crashed", e); error = e.Message; state = BridgeState.Error; RaiseFaulted("The input engine crashed: " + e.Message); }
         finally
         {
-            try { StopInternal(); } catch (Exception e) { Log.Error("StopInternal", e); }
+            try { StopInternal(false); } catch (Exception e) { Log.Error("StopInternal", e); }
             pumpPad = IntPtr.Zero; pumpQuit = true; try { pumpThread?.Join(1000); } catch (Exception e) { Log.Handled("Stopping the SDL pump thread", e); }
             try { if (initialized) { ClosePad(); SDL.SDL_Quit(); } } catch (Exception e) { Log.Error("SDL shutdown", e); }
             // Coherent final state for the UI, then refuse and cancel every command: nobody can wait on this thread any more.

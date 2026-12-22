@@ -1067,5 +1067,16 @@ Test("other applications allowed to see the real pad", () =>
     True(o.Count == 2 && o[0].EndsWith("steam.exe") && o[1].EndsWith("RocketLeague.exe"), "ProInput and HidHide tools are not reported");
     True(HidHideModel.AppNames(o) == "steam.exe, RocketLeague.exe", "short names");
 });
+Test("a virtual PlayStation pad is never taken for the real one", () =>
+{
+    const string ghost = @"\\?\HID#HIDCLASS#1&74102611&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}";      // as SDL reports it (two user reports)
+    True(DeviceRestart.InstanceFromPath(ghost) == @"HID\HIDCLASS\1&74102611&0&0000" && DeviceRestart.IsVirtualPath(ghost), "virtual DualShock 4");
+    True(DeviceRestart.IsVirtualPath(@"\\?\HID#HIDMAESTRO&COL01#1&2#{x}"), "virtual Xbox pad");
+    foreach (var real in new[] { @"\\?\HID#VID_054C&PID_09CC&MI_03#8&1&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", @"\\?\HID#{00001124-0000-1000-8000-00805f9b34fb}_VID&0002054c_PID&0ce6#9&1&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", "XInput#0", "", null })
+        True(!DeviceRestart.IsVirtualPath(real), "real pad: " + real);
+    True(DeviceRestart.InstanceFromPath("XInput#0") == null && DeviceRestart.InstanceFromPath(@"\\?\HID#A") == null && DeviceRestart.InstanceFromPath(null) == null, "other paths");
+    True(DeviceRestart.IsVirtualAncestor(@"ROOT\HIDCLASS\0000") && !DeviceRestart.IsVirtualAncestor(@"ROOT\ACPI_HAL\0000"), "its parent, and only it");
+    True(DeviceRestart.IsSoftwareNode(@"HID\HIDCLASS\1&74102611&0&0000") && !DeviceRestart.IsRestartable(@"HID\HIDCLASS\1&74102611&0&0000"), "never hidden, never restarted");
+});
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

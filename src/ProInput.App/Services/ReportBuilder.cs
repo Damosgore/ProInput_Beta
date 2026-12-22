@@ -24,6 +24,7 @@ internal static class ReportBuilder
                 ("Settings", session.Settings.ToJson()),
                 ("HidHide", hh + "\nOwned changes file: " + HidHideService.HasOwnedChanges),
                 ("PnP nodes", string.IsNullOrEmpty(HidHideService.LastPnpDump) ? "(not scanned yet)" : HidHideService.LastPnpDump),
+                ("Virtual PlayStation pads present", DevNode.VirtualHidPads() is { Length: > 0 } vp ? string.Join("\n", vp) + (snap.Virtual && !b.ActivePad.XInput ? "\n(one of them is the running virtual pad)" : "\n(no virtual PlayStation pad is running: left behind)") : "none"),
                 ("Other apps allowed to see the real pad", session.AllowedApps.Count == 0 ? "none (or not activated yet)" : string.Join("\n", session.AllowedApps)),
                 ("Restarts refused by Windows", HidHideService.LastVetoes.Count == 0 ? "none" : string.Join("\n", HidHideService.LastVetoes)),
                 ("HIDMaestro", $"Driver installed: {Components.IsHidMaestroDriverInstalled()}  Version {Components.HidMaestroVersion()}"),

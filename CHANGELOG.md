@@ -1,4 +1,19 @@
-# ProInput 0.12.7 — Journal des versions / Changelog
+# ProInput 0.12.8 — Journal des versions / Changelog
+
+## Manettes virtuelles PlayStation qui restaient / Virtual PlayStation pads left behind (0.12.8)
+
+**FR**
+- Une manette virtuelle DualShock 4 ou DualSense n'était souvent pas supprimée à l'arrêt, et chaque activation en ajoutait une. Cause : ProInput la gardait lui-même ouverte pendant qu'il demandait à Windows de la supprimer. Il la lâche maintenant avant. L'activation et l'arrêt sont aussi plus rapides (jusqu'à une dizaine de secondes perdues avant).
+- Les manettes virtuelles laissées par une ancienne version ou un plantage sont supprimées au lancement de ProInput, et par ProInput Recovery.
+- Une manette virtuelle PlayStation restante pouvait être prise pour la vraie manette : ProInput la lisait à la place de la vraie, et les jeux voyaient deux manettes. Elle n'est plus jamais proposée ni ouverte, ni masquée.
+- Rapport de diagnostic : liste des manettes virtuelles PlayStation présentes.
+
+**EN**
+- A virtual DualShock 4 or DualSense was often not removed when stopping, and each activation added one more. Cause: ProInput itself kept it open while asking Windows to remove it. It now lets go first. Starting and stopping are faster too (up to about ten seconds were lost before).
+- Virtual pads left by an older version or a crash are removed when ProInput starts, and by ProInput Recovery.
+- A leftover virtual PlayStation pad could be taken for the real one: ProInput read it instead of the real pad, and games saw two pads. It is never offered, opened or hidden any more.
+- Diagnostic report: list of the virtual PlayStation pads present.
+
 
 ## Applications qui voient la vraie manette / Apps that see the real pad (0.12.7)
 

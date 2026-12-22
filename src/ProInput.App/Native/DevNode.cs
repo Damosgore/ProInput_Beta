@@ -23,6 +23,25 @@ internal static class DevNode
     [DllImport(Cm)] static extern int CM_Reenumerate_DevNode(uint devInst, uint flags);
     [DllImport(Cm, CharSet = CharSet.Unicode)] static extern int CM_Get_DevNode_PropertyW(uint devInst, ref DevPropKey key, out uint type, [Out] byte[]? buffer, ref int size, uint flags);
 
+    [DllImport(Cm, CharSet = CharSet.Unicode)] static extern int CM_Get_Device_ID_List_SizeW(out int length, string filter, uint flags);
+    [DllImport(Cm, CharSet = CharSet.Unicode)] static extern int CM_Get_Device_ID_ListW(string filter, [Out] char[] buffer, int length, uint flags);
+    const uint FILTER_ENUMERATOR = 0x1, FILTER_PRESENT = 0x100;
+
+    /// <summary>Instance ids of the devices present under "ENUMERATOR\DEVICE" (for instance USB\VID_054C&amp;PID_09CC).</summary>
+    public static string[] Present(string enumeratorAndDevice)
+    {
+        try
+        {
+            if (CM_Get_Device_ID_List_SizeW(out int len, enumeratorAndDevice, FILTER_ENUMERATOR | FILTER_PRESENT) != CR_SUCCESS || len <= 1) return [];
+            var buf = new char[len];
+            return CM_Get_Device_ID_ListW(enumeratorAndDevice, buf, len, FILTER_ENUMERATOR | FILTER_PRESENT) == CR_SUCCESS ? new string(buf).Split('\0', StringSplitOptions.RemoveEmptyEntries) : [];
+        }
+        catch (Exception e) { Log.WarnOnce("cfgmgr32-list", "Device list not readable: " + e.Message); return []; }
+    }
+
+    /// <summary>HID nodes of the virtual PlayStation pads present now, running or left behind.</summary>
+    public static string[] VirtualHidPads() => Present(DeviceRestart.VirtualHid.TrimEnd('\\'));
+
     [StructLayout(LayoutKind.Sequential)] struct DevPropKey { public Guid Fmtid; public uint Pid; }
     static DevPropKey ParentKey = new() { Fmtid = new Guid("4340a6c5-93fa-4706-972c-7b648008a5a7"), Pid = 8 };      // DEVPKEY_Device_Parent
 

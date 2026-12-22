@@ -14,7 +14,7 @@
     <AssemblyName>ProInput</AssemblyName>
     <RootNamespace>ProInput</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.12.7</Version>
+    <Version>0.12.8</Version>
     <Product>ProInput</Product>
     <ApplicationIcon>Assets\ProInput.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);WPF0001;CA1416;NU1701</NoWarn>

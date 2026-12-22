@@ -8,7 +8,7 @@ public readonly record struct State(Vec L, Vec R, double LT, double RT, uint But
 public record Device(uint Id, string Name, string Path, ushort Vid, ushort Pid)
 {
     public PadSignature Signature => new(Vid, Pid, Name);
-    public bool LooksVirtual => Path.Contains("HIDMAESTRO", StringComparison.OrdinalIgnoreCase);
+    public bool LooksVirtual => DeviceRestart.IsVirtualPath(Path);
     public override string ToString() => string.IsNullOrWhiteSpace(Name) ? $"{Vid:X4}:{Pid:X4}" : $"{Name}  ({Vid:X4}:{Pid:X4})";
 }
 
@@ -40,8 +40,10 @@ internal sealed partial class Bridge : IDisposable
     volatile Device[] devices = [];
     IntPtr pad, joystick; HMContext? ctx; HMController? ctrl; BridgeState state = BridgeState.Init; string error = "";
     bool initialized, rumbleOk = true;
-    /// <summary>SDL's gamepad subsystem was shut down by CloseAll; the next scan starts it again.</summary>
+    /// <summary>SDL's gamepad subsystem was shut down by CloseAll or by the end of a virtual PlayStation pad; the next scan starts it again.</summary>
     bool sdlDown;
+    // SDL gives new ids each time it starts again: the path of every id ever listed lets an older one still be opened. And which HID paths belong to a virtual pad.
+    readonly Dictionary<uint, string> seenIds = []; readonly Dictionary<string, bool> virtualPaths = new(StringComparer.OrdinalIgnoreCase);
     volatile bool forwardRumble = true;
     // which pad the games see (set before StartVirtual) and where the extra buttons go
     volatile VirtualPadInfo wantedPad = VirtualPads.Xbox360; VirtualPadInfo activePad = VirtualPads.Xbox360;
@@ -111,5 +113,5 @@ internal sealed partial class Bridge : IDisposable
         return c.Tcs.Task;
     }
 
-    public void Dispose() { quitting = true; if (!thread.Join(3000)) Log.Warn("Engine thread did not stop within 3 s"); }
+    public void Dispose() { quitting = true; if (!thread.Join(10000)) Log.Warn("Engine thread did not stop within 10 s"); }
 }
