@@ -93,8 +93,10 @@ internal sealed partial class Session : IDisposable
         try
         {
             if (Settings.LowLatencyPower) await PowerTuning.ApplyAsync();
+            var p = Bridge.Settings;
+            string conditions = $"ProInput {AppPaths.Version}; read {p.ReadHz} Hz, output {(p.OutputHz == 0 ? "auto" : p.OutputHz + " Hz")}; loop priority {Settings.InputPriority} (0 = maximum, 2 = normal), loop mode {Settings.PerfMode} (0 = balanced, 2 = expert), preferred core {Settings.PreferredCore}, CPU kept awake {Settings.LowLatencyPower}, driver priority {Settings.DriverBoost}; " + await Task.Run(LoopDiagnostics.Machine, ct);
             return await LatencyBench.RunAsync(Bridge, samples, progress, async () => await Bridge.StartVirtual(),
-                async d => await Bridge.Open(d.Id), ct);
+                async d => await Bridge.Open(d.Id), ct) with { Conditions = conditions };
         }
         finally
         {

@@ -58,7 +58,7 @@ internal sealed class MeasurePage : Grid
             string L(Dist d) => Loc.T("lat.line", $"{d.Median / 1000:0.000}", $"{d.Mean / 1000:0.000}", $"{d.P95 / 1000:0.000}", $"{d.P99 / 1000:0.000}", $"{d.Max / 1000:0.000}");
             latText.Text = $"{Loc.T("lat.added")}:\n  {L(r.Added)}\n{Loc.T("lat.direct")}:\n  {L(r.Direct)}\n{Loc.T("lat.via")}:\n  {L(r.Via)}";
             latStatus.Foreground = Ui.Ok; latStatus.Text = Loc.T("lat.count", r.Count) + "\n" + Loc.T("lat.gc", r.Gc0, r.Gc1, r.Gc2, $"{r.GcPauseMs:0.0}") + "\n" + Loc.T("lat.stall", r.Stalls, $"{r.MaxStallMs:0.0}", r.AddedUs.Count(x => x > 2000), r.BoostedHosts);
-            Log.Info($"Latency added: median {r.Added.Median:0} us, p99 {r.Added.P99:0} us ({r.Count} samples)");
+            Log.Info($"Latency added: median {r.Added.Median:0} us, p95 {r.Added.P95:0} us, p99 {r.Added.P99:0} us ({r.Count} samples); loop period median {r.Loop?.Median:0} us, p99 {r.Loop?.P99:0} us; {r.Conditions}");
         }
         catch (Exception e) { Log.Error("Latency test", e); latStatus.Foreground = Ui.Err; latStatus.Text = Loc.T("lat.fail", e.Message); }
         finally { latBtn.IsEnabled = true; }
@@ -80,6 +80,8 @@ internal sealed class MeasurePage : Grid
                 sb.AppendLine(Stats.ToCsvLine("latency_added", lastLat.Added, "us"));
                 sb.AppendLine(Stats.ToCsvLine("latency_direct", lastLat.Direct, "us"));
                 sb.AppendLine(Stats.ToCsvLine("latency_via", lastLat.Via, "us"));
+                if (lastLat.Loop != null) sb.AppendLine(Stats.ToCsvLine("latency_loop", lastLat.Loop, "us"));
+                sb.AppendLine("# " + lastLat.Conditions);
             }
             File.WriteAllText(dlg.FileName, sb.ToString(), new UTF8Encoding(true));
             status.Text = Loc.T("meas.exported", dlg.FileName);

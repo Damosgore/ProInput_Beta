@@ -1462,6 +1462,7 @@ Test("ring series: kept until applied, another ring refused, then only checked",
     s.Clear(); True(s.Count == 0 && s.Traces.Count == 0 && s.Mean == null && !s.Applied); s.MarkApplied(); True(!s.Applied);
     s.Add(M(.6, .03, 0), false); s.Add(M(.6, -.03, 0), false); True(s.Doubtful, "opposite results");
 });
+Test("power mode names", () => True(CpuReport.PowerMode(Guid.Empty).StartsWith("balanced") && CpuReport.PowerMode(new("ded574b5-45a0-4f42-8737-46345c09c238")) == "best performance" && CpuReport.PowerMode(new("11111111-1111-1111-1111-111111111111")).StartsWith("1111")));
 Test("position tap: everything in order, nothing while off, late reader", () =>
 {
     var t = new StickTap(); t.Write(new(1, 1), default); True(!t.TryRead(out _, out _), "off"); t.On = true;

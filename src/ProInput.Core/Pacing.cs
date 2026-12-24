@@ -126,6 +126,13 @@ public static class CpuReport
         ("e9a42b02-d5df-448d-aa00-03f14749eb61", "Ultimate Performance"),
     ];
 
+    /// <summary>Windows' power mode (the slider over the plan), from its GUID.</summary>
+    public static string PowerMode(Guid g) => g == Guid.Empty ? "balanced / recommended" : g.ToString() switch
+    {
+        "ded574b5-45a0-4f42-8737-46345c09c238" => "best performance", "3af9b8d9-7c97-431d-ad78-34a8bfea439f" => "better performance",
+        "961cc777-2547-4f9d-8174-7d86181b8a7a" => "best power efficiency", var other => other,
+    };
+
     /// <summary>The line `powercfg /getactivescheme` printed → the plan's GUID with its well-known name when it is one of the four Windows ships
     /// (the printed name is localised and may be garbled by the console code page, so the GUID is what identifies the plan).</summary>
     public static string DescribePlan(string? line)

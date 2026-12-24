@@ -1,4 +1,14 @@
-# ProInput 0.13.2 — Journal des versions / Changelog
+# ProInput 0.13.3 — Journal des versions / Changelog
+
+## Mesure de latence plus fidèle / More faithful latency measurement (0.13.3)
+
+**FR**
+- Le test de latence lit les manettes depuis un programme séparé, comme un jeu. Il les lisait depuis ProInput lui-même, à côté de la boucle qu'il mesurait, ce qui pouvait la ralentir et gonfler le résultat.
+- Le fichier exporté contient les réglages du test, le processeur, l'alimentation, et le rythme de la boucle pendant le test seulement.
+
+**EN**
+- The latency test reads the controllers from a separate program, as a game does. It used to read them from ProInput itself, beside the loop it measured, which could slow it down and inflate the result.
+- The exported file holds the settings of the test, the processor, the power supply, and the pace of the loop during the test only.
 
 ## Calibration guidée en une seule carte / Guided calibration in one card (0.13.2)
 

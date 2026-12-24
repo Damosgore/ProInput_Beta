@@ -42,6 +42,20 @@ internal static class LoopDiagnostics
         return d;
     }
 
+    [StructLayout(LayoutKind.Sequential)] struct PowerStatus { public byte AcLine, BatteryFlag, BatteryPercent, Saver; public uint Life, FullLife; }
+    [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out PowerStatus s);
+    [DllImport("powrprof.dll")] static extern uint PowerGetEffectiveOverlayScheme(out Guid scheme);
+
+    /// <summary>Processor, mains or battery, power plan and Windows' power mode (the choice in Settings > System > Power). Runs powercfg: not for the interface thread.</summary>
+    public static string Machine()
+    {
+        string cpu = "unknown", supply = "unknown", mode = "unknown";
+        try { using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0"); cpu = (k?.GetValue("ProcessorNameString") as string)?.Trim() ?? cpu; } catch (Exception e) { Log.Handled("Reading the processor's name", e); }
+        try { if (GetSystemPowerStatus(out var s)) supply = s.AcLine == 1 ? "mains" : s.AcLine == 0 ? $"battery {s.BatteryPercent} %" : supply; } catch (Exception e) { Log.Handled("Reading the power supply", e); }
+        try { if (PowerGetEffectiveOverlayScheme(out var g) == 0) mode = CpuReport.PowerMode(g); } catch (Exception e) { Log.Handled("Reading the power mode", e); }
+        return $"{cpu}, {Environment.ProcessorCount} logical processors; {supply}; plan {PowerPlan()}; power mode {mode}";
+    }
+
     static string PowerPlan()
     {
         try
@@ -61,7 +75,7 @@ internal static class LoopDiagnostics
         var sb = new StringBuilder();
         try
         {
-            string plan = await Task.Run(PowerPlan);
+            string plan = await Task.Run(PowerPlan), machine = await Task.Run(Machine);
             IntPtr h = inputThreadId == 0 ? IntPtr.Zero : OpenThread(ThreadQueryLimitedInformation, false, inputThreadId);
             try
             {
@@ -86,7 +100,7 @@ internal static class LoopDiagnostics
                 string cls; try { cls = self.PriorityClass.ToString(); } catch { cls = "unreadable"; }
                 sb.AppendLine($"Process priority class: {cls}; input thread priority: {(h == IntPtr.Zero ? "unreadable" : PriorityName(GetThreadPriority(h)))}");
                 sb.AppendLine($"Loop rate (last second): reads {snap.Reads:0} Hz, distinct states {snap.Changes:0} Hz, sent {snap.Submits:0} Hz");
-                sb.AppendLine("Power plan: " + plan);
+                sb.AppendLine("Power plan: " + plan); sb.AppendLine("Machine: " + machine);
                 sb.AppendLine("Preferred core: " + preferredCore);
                 var busiest = after.Where(kv => before.ContainsKey(kv.Key))
                     .Select(kv => (kv.Value.Name, Pct: CpuReport.CorePercent(kv.Value.Cpu - before[kv.Key].Cpu, wall)))

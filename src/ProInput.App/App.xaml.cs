@@ -17,6 +17,12 @@ public partial class App : Application
             try { if (EventWaitHandle.TryOpenExisting("ProInput.Quit", out var q)) { q.Set(); q.Dispose(); } } catch { }
             Shutdown(); return;
         }
+        if (e.Args.Length == 5 && e.Args[0] == LatencyObserver.Arg)
+        {   // second process of the latency test: no window, no settings, no log
+            SystemTuning.Begin();      // no power throttling: it has no window
+            var th = new Thread(() => { try { LatencyObserver.Run(e.Args); } catch { } finally { Environment.Exit(0); } }) { IsBackground = true, Priority = ThreadPriority.Highest, Name = "ProInput latency observer" };
+            th.Start(); return;
+        }
         background = e.Args.Any(a => string.Equals(a, "--background", StringComparison.OrdinalIgnoreCase));
         AppPaths.EnsureAll(); Log.Init(AppPaths.Logs);
         DispatcherUnhandledException += (_, a) => { Log.Error("Unhandled UI exception", a.Exception); a.Handled = true; Ui.Error(a.Exception.Message + "\n\n" + Loc.T("diag.log") + ": " + AppPaths.Logs); };

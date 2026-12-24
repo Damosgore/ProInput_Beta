@@ -2,11 +2,17 @@ using System.Diagnostics;
 using HIDMaestro;
 namespace ProInput;
 
-public sealed record LatencyResult(int Count, Dist Direct, Dist Via, Dist Added, double[] AddedUs, int SlotDirect, int SlotVia, int Gc0 = 0, int Gc1 = 0, int Gc2 = 0, double GcPauseMs = 0, int Stalls = 0, double MaxStallMs = 0, int BoostedHosts = 0);
+public sealed record LatencyResult(int Count, Dist Direct, Dist Via, Dist Added, double[] AddedUs, int SlotDirect, int SlotVia, int Gc0 = 0, int Gc1 = 0, int Gc2 = 0, double GcPauseMs = 0, int Stalls = 0, double MaxStallMs = 0, int BoostedHosts = 0)
+{
+    /// <summary>Time between two iterations of the input loop during the test only.</summary>
+    public Dist? Loop { get; init; }
+    /// <summary>The settings and power state the test ran with, for the exported file.</summary>
+    public string Conditions { get; init; } = "";
+}
 
 /// <summary>
 /// Loopback latency test. A virtual "test pad" A (HIDMaestro) is driven by us; the app reads A as if it were the physical pad and produces its usual
-/// virtual pad B. A tight XInput polling loop (what a game does) timestamps when A changes and when B changes:
+/// virtual pad B. A tight XInput polling loop in another process (what a game is, see LatencyObserver) timestamps when A changes and when B changes:
 ///   Direct = A change visible via XInput, Via = B change visible, Added = Via − Direct = what this software adds for a game.
 /// Not included: the physical pad's USB polling, the game's own processing, display latency.
 /// </summary>
@@ -77,6 +83,9 @@ internal static class LatencyBench
             GC.Collect(2, GCCollectionMode.Forced, true, true);
             int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2); var pause0 = GC.GetTotalPauseDuration();
             var direct = new List<double>(); var via = new List<double>(); var added = new List<double>();
+            using var observer = await Task.Run(() => new LatencyObserver(slotA, slotB), ct);
+            if (!await Task.Run(() => observer.WaitReady(15000), ct)) throw new InvalidOperationException("The latency observer did not start");
+            bridge.LoopUs.Clear();
             var tcs = new TaskCompletionSource();
             var th = new Thread(() =>
             {
@@ -88,22 +97,19 @@ internal static class LatencyBench
                     {
                         a.SubmitState(in neutral);
                         long limit = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 5;
-                        while ((Math.Abs(Lx(slotA)) > 4000 || Math.Abs(Lx(slotB)) > 4000) && Stopwatch.GetTimestamp() < limit) { }
-                        // random idle gap so the test does not lock onto the software's loop phase
-                        long until = Stopwatch.GetTimestamp() + (long)(Stopwatch.Frequency * (0.004 + rnd.NextDouble() * 0.008));
+                        while (!observer.Neutral && Stopwatch.GetTimestamp() < limit) Thread.Sleep(1);
+                        // random idle gap so the test does not lock onto the software's loop phase; mostly slept (this process must stay as quiet as in a game), the end
+                        // is spun because a sleep always ends on the system's own clock
+                        Thread.Sleep(3 + rnd.Next(8));
+                        long until = Stopwatch.GetTimestamp() + (long)(Stopwatch.Frequency * rnd.NextDouble() * 0.0015);
                         while (Stopwatch.GetTimestamp() < until) { }
 
-                        long t0 = Stopwatch.GetTimestamp(), tA = 0, tB = 0, stop = t0 + Stopwatch.Frequency / 10;
+                        long t0 = Stopwatch.GetTimestamp(), stop = t0 + Stopwatch.Frequency / 10; (long A, long B)? seen = null;
                         a.SubmitState(in pressed);
-                        while ((tA == 0 || tB == 0) && Stopwatch.GetTimestamp() < stop)
+                        while ((seen = observer.Pressed) == null && Stopwatch.GetTimestamp() < stop) Thread.Sleep(1);
+                        if (seen is { } t && n >= Warmup)
                         {
-                            if (tA == 0 && Lx(slotA) > 16000) tA = Stopwatch.GetTimestamp();
-                            if (tB == 0 && Lx(slotB) > 16000) tB = Stopwatch.GetTimestamp();
-                            Thread.SpinWait(60);     // do not hammer the drivers harder than the thing being measured
-                        }
-                        if (tA != 0 && tB != 0 && n >= Warmup)
-                        {
-                            direct.Add(Us(tA - t0)); via.Add(Us(tB - t0)); added.Add(Us(tB - tA)); ok++;
+                            direct.Add(Us(t.A - t0)); via.Add(Us(t.B - t0)); added.Add(Us(t.B - t.A)); ok++;
                             if (ok % 10 == 0) progress?.Report((ok, samples));
                         }
                     }
@@ -113,10 +119,11 @@ internal static class LatencyBench
             }) { IsBackground = true, Priority = ThreadPriority.Highest, Name = "ProInput latency" };
             th.Start();
             await tcs.Task;
+            var loopGaps = Stats.Summarize(bridge.LoopUs.Snapshot());
             if (added.Count < 20) throw new InvalidOperationException("Too few valid samples (" + added.Count + ")");
             return new LatencyResult(added.Count, Stats.Summarize(direct), Stats.Summarize(via), Stats.Summarize(added), [.. added], slotA, slotB,
                 GC.CollectionCount(0) - g0, GC.CollectionCount(1) - g1, GC.CollectionCount(2) - g2, (GC.GetTotalPauseDuration() - pause0).TotalMilliseconds,
-                bridge.Stalls.Count, bridge.Stalls.MaxUs / 1000, boosted);
+                bridge.Stalls.Count, bridge.Stalls.MaxUs / 1000, boosted) { Loop = loopGaps };
         }
         finally
         {
