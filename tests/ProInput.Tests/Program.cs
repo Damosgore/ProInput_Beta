@@ -1448,6 +1448,20 @@ Test("centre, outline and dead zone are applied each on its own", () =>
     var dz = S(true, false, false); True(dz.Dead >= .05 && dz.CalX.Center == 0 && Engine.Apply(truth, dz) == default, "dead zone alone hides the offset too: " + dz.Dead); True(S(true, false, true).Dead < dz.Dead, "smaller once centred");
     True(S(false, false, false) is { Dead: 0, Valid: true } none && none.CalX.Center == 0);
 });
+Test("ring series: kept until applied, another ring refused, then only checked", () =>
+{
+    static AsymResult M(double r, double a1 = .03, double b2 = .02, AsymVerdict v = AsymVerdict.Ok) => new(v, new StickAsym(r, a1, 0, 0, b2), .01, 96, 0);
+    var s = new RingSeries(); True(!s.CanApply && !s.Doubtful && s.Mean == null && s.Disagreement == 0);
+    True(s.Add(M(.6, v: AsymVerdict.Uneven), false) == RingOutcome.Refused && s.Count == 0, "a bad one changes nothing");
+    True(s.Add(M(.60, .030), false) == RingOutcome.Kept && s.Count == 1 && !s.Complete && s.CanApply); var first = s.Traces[0];
+    True(s.Add(M(.70), false) == RingOutcome.OtherRing && s.Count == 1 && s.Mean!.R == .6, "another thickness is not averaged");
+    True(s.Add(M(.62, .034), true) == RingOutcome.Kept && s.Add(M(.61, .032), false) == RingOutcome.Kept && s.Complete && Near(s.Mean!.A1, .032, 1e-9) && Near(s.Mean.R, .61, 1e-9), "three averaged, also over an older correction");
+    True(s.Traces.Count == 3 && ReferenceEquals(s.Traces[0], first) && s.Traces.All(t => t.Length == 72), "every outline stays"); True(!s.Doubtful);
+    s.MarkApplied(); True(s.Applied && !s.CanApply && s.Add(M(.8), true) == RingOutcome.Check && s.Count == 3, "once applied, any ring checks");
+    True(s.Add(M(.61), false) == RingOutcome.Kept && s.Count == 4 && !s.Applied && s.CanApply, "correction switched off: the series goes on");
+    s.Clear(); True(s.Count == 0 && s.Traces.Count == 0 && s.Mean == null && !s.Applied); s.MarkApplied(); True(!s.Applied);
+    s.Add(M(.6, .03, 0), false); s.Add(M(.6, -.03, 0), false); True(s.Doubtful, "opposite results");
+});
 Test("position tap: everything in order, nothing while off, late reader", () =>
 {
     var t = new StickTap(); t.Write(new(1, 1), default); True(!t.TryRead(out _, out _), "off"); t.On = true;

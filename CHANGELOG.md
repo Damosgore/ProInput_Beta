@@ -1,4 +1,18 @@
-# ProInput 0.13.0 — Journal des versions / Changelog
+# ProInput 0.13.1 — Journal des versions / Changelog
+
+## Mesure d'asymétrie plus lisible / Clearer asymmetry measurement (0.13.1)
+
+**FR**
+- La carte Asymétrie a ses propres graphes, à côté des boutons. Les tracés et les résultats d'un stick restent affichés pendant la mesure de l'autre, jusqu'à ce que la correction soit appliquée.
+- Les 3 mesures d'un stick se superposent, chacune avec sa couleur, et un compteur indique où l'on en est.
+- Un message s'affiche après chaque mesure : enregistrée ou non, pourquoi, et quoi faire ensuite. La mesure suivante se lance depuis ce message.
+- Un joint d'une autre épaisseur est refusé au milieu d'une série, car la moyenne serait fausse. Une fois la correction appliquée, il sert au contraire à la vérifier à une autre inclinaison.
+
+**EN**
+- The Asymmetry card has its own graphs, next to the buttons. The outlines and results of one stick stay on screen while the other one is measured, until the correction is applied.
+- The 3 measurements of a stick are drawn on top of each other, each in its own colour, with a counter.
+- A message appears after each measurement: saved or not, why, and what to do next. The next measurement starts from that message.
+- A ring of another thickness is refused in the middle of a series, because the average would be wrong. Once the correction is applied, it is used to check it at another tilt.
 
 ## Nouvelle calibration des sticks / New stick calibration (0.13.0)
 

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 namespace ProInput;
 
 /// <summary>Which saved calibration goes with the pad, the guided calibration (rest → returns to the centre → big circles) and the asymmetry measurement. Results are saved under a name
@@ -22,18 +23,19 @@ internal sealed class CalibrationPage : Grid
 
     // asymmetry measured with a spacer ring around the stem (experimental)
     readonly RingCapture ring = new();
-    // measurements of each stick kept to be averaged (ring put back between them), and the centre / range they were made with
-    readonly List<StickAsym>[] ringSets = [[], []]; readonly (AxisCal X, AxisCal Y, string Pad)[] ringBase = new (AxisCal, AxisCal, string)[2];
-    readonly StickAsym?[] ringMean = new StickAsym?[2];
+    // the measurements of each stick stay, on screen too, until they are applied or forgotten; and the pad and centre / range they were made with
+    readonly RingSeries[] series = [new(), new()]; readonly (AxisCal X, AxisCal Y, string Pad)[] ringBase = new (AxisCal, AxisCal, string)[2];
     readonly StickAsym?[] shown = new StickAsym?[2];
+    readonly StickView[] ringViews = [new(), new()]; readonly TextBlock[] ringDots = [Ui.Label("", 13), Ui.Label("", 13)];
+    readonly TextBlock asymRun = Ui.Label("", 15, true, Ui.Accent);
     readonly TextBlock asymState = Ui.Label("", 13), asymResult = Ui.Label("", 13), asymWarn = Ui.Label("", 13, false, Ui.Warn);
     readonly ProgressBar asymProgress = new() { Height = 8, Minimum = 0, Maximum = 1, Margin = new Thickness(0, 8, 0, 8) };
     readonly Button ringLeft, ringRight, ringStop, asymApply, asymForget, asymDelete;
     readonly CheckBox asymOn;
-    readonly StickAsym?[] drawn = new StickAsym?[2]; readonly double[]?[] outlines = new double[]?[2], circles = new double[]?[2];
+    readonly double[]?[] circles = new double[]?[2], left = new double[]?[2];      // the perfect circle of each series; the outline left once corrected
     int ringSide = -1;      // 0 = left, 1 = right
-    // each stick keeps its own result until it is applied or forgotten: measuring the second one used to make "Apply" drop the first without a word
-    readonly bool[] pending = new bool[2], measured = new bool[2]; readonly string[] ringText = ["", ""], ringNote = ["", ""];
+    readonly string[] ringText = ["", ""], ringNote = ["", ""];
+    readonly Border pop; readonly TextBlock popTitle = Ui.Label("", 20, true), popText = Ui.Label("", 14); readonly WrapPanel popButtons = new() { HorizontalAlignment = HorizontalAlignment.Center };
 
     public CalibrationPage(Session s)
     {
@@ -59,7 +61,7 @@ internal sealed class CalibrationPage : Grid
         ringRight = Ui.Btn(Loc.T("cal.asym.right"), (_, _) => StartRing(1), true);
         ringStop = Ui.Btn(Loc.T("cal.asym.stop"), (_, _) => StopRing());
         asymApply = Ui.Btn(Loc.T("cal.asym.apply"), (_, _) => ApplyAsym(), true);
-        asymForget = Ui.Btn(Loc.T("cal.asym.forget"), (_, _) => { ForgetRing(0); ForgetRing(1); asymResult.Text = asymWarn.Text = ""; UpdateAsym(); }); asymForget.ToolTip = Loc.T("cal.asym.forget.hint");
+        asymForget = Ui.Btn(Loc.T("cal.asym.forget"), (_, _) => { ForgetRing(0); ForgetRing(1); ShowRing(); UpdateAsym(); }); asymForget.ToolTip = Loc.T("cal.asym.forget.hint");
         asymDelete = Ui.Btn(Loc.T("cal.asym.delete"), (_, _) => DeleteAsym());
         var asymButtons = new WrapPanel();      // wraps in a narrow window
         foreach (var btn in new[] { ringLeft, ringRight, ringStop, asymApply, asymForget, asymDelete }) { btn.Margin = new Thickness(0, 0, 8, 8); asymButtons.Children.Add(btn); }
@@ -69,13 +71,29 @@ internal sealed class CalibrationPage : Grid
         views.ColumnDefinitions.Add(new ColumnDefinition()); views.ColumnDefinitions.Add(new ColumnDefinition());
         SetColumn(rv, 1); views.Children.Add(lv); views.Children.Add(rv);
 
+        var ringGrid = new Grid(); ringGrid.ColumnDefinitions.Add(new ColumnDefinition()); ringGrid.ColumnDefinitions.Add(new ColumnDefinition());
+        for (int i = 0; i < 2; i++)
+        {
+            var name = Ui.Label(SideName(i), 13, true); name.HorizontalAlignment = ringDots[i].HorizontalAlignment = HorizontalAlignment.Center;
+            var col = Ui.Stack(name, ringViews[i], ringDots[i]); SetColumn(col, i); ringGrid.Children.Add(col);
+        }
+
         var page = Ui.Stack(Ui.Title("cal.title"), Ui.Sub(Loc.T("cal.intro")), new Border { Height = 12 },
             Ui.Card(Ui.Stack(Ui.H2("cal.used"), padInfo, new Border { Height = 8 }, Ui.Row(calBox, rename, delete), calInfo, calNote, rimOn, autoBox)),
             Ui.Card(Ui.Stack(stepTitle, stepDesc, lapText, progress, views, Ui.Row(skip))),
             Ui.Card(Ui.Stack(result, warn, choices, Ui.Row(start, apply, undoBtn))),
             Ui.Card(Ui.Stack(Ui.H2("cal.asym.title"), Ui.Sub(Loc.T("cal.asym.desc")), Ui.Label(Loc.T("cal.asym.how"), 13), new Border { Height = 8 },
-                asymState, asymOn, asymProgress, asymResult, asymWarn, new Border { Height = 8 }, asymButtons)));
+                asymState, asymOn, new Border { Height = 8 }, ringGrid, asymRun, asymProgress, new Border { Height = 8 }, asymButtons, asymResult, asymWarn)));
         Children.Add(Ui.Scroll(page));
+
+        // message over the page after each measurement: the eyes are on the stick, not on the small text
+        popTitle.TextAlignment = popText.TextAlignment = TextAlignment.Center;
+        var card = Ui.Card(Ui.Stack(popTitle, new Border { Height = 10 }, popText, new Border { Height = 16 }, popButtons), 24);
+        card.MaxWidth = 520; card.Margin = new Thickness(24); card.VerticalAlignment = VerticalAlignment.Center; card.BorderBrush = Ui.Accent; card.BorderThickness = new Thickness(2);
+        pop = new Border { Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(190, 0, 0, 0)), Child = card, Visibility = System.Windows.Visibility.Collapsed, Focusable = true };
+        KeyboardNavigation.SetTabNavigation(pop, KeyboardNavigationMode.Cycle);
+        pop.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { ClosePop(); e.Handled = true; } };
+        Children.Add(pop);
         Update(); Refill();
     }
 
@@ -111,6 +129,8 @@ internal sealed class CalibrationPage : Grid
             CalReason.AutoOff when book.Entries.Count > 0 => Loc.T("cal.why.autooff"),
             _ => "",
         };
+        for (int i = 0; i < 2; i++)
+            if (session.CalPad != null && series[i].Count > 0 && ringBase[i] != RingBase(i)) { bool lost = !series[i].Applied; ForgetRing(i); if (lost) ringNote[i] = Loc.T("cal.asym.lost"); ShowRing(); }
         UpdateAsym();
         static string Side(StickCal c) => c.Asym is { } x ? (x.Asymmetry * 100).ToString("0.0") + " %" + (x.On ? "" : " (" + Loc.T("cal.asym.offshort") + ")") : Loc.T("cal.no");
     }
@@ -166,22 +186,22 @@ internal sealed class CalibrationPage : Grid
 
     void StartRing(int side)
     {
+        ClosePop();
         if (!session.Bridge.Snapshot.Connected) { asymWarn.Text = Loc.T("cal.asym.nopad"); return; }
         if (cal.Phase != CalPhase.Idle) { cal.Cancel(); Update(); }
         var s = StickOf(Combined, side);
         if (ringBase[side] != RingBase(side)) { ForgetRing(side); ringBase[side] = RingBase(side); }      // another pad, or a new centre: earlier measurements cannot be averaged with this one
-        ringSide = side; ring.Start();
-        asymResult.Text = Loc.T("cal.asym.running", SideName(side));
-        asymWarn.Text = s.Bypass ? Loc.T("cal.asym.bypass") : s.X == null || s.Y == null ? Loc.T("cal.asym.nocal") : "";
-        UpdateAsym();
+        ringSide = side; left[side] = null; ring.Start();
+        ringNote[side] = s.Bypass ? Loc.T("cal.asym.bypass") : s.X == null || s.Y == null ? Loc.T("cal.asym.nocal") : "";
+        ShowRing(); UpdateAsym();
     }
 
     (AxisCal X, AxisCal Y, string Pad) RingBase(int side) { var s = StickOf(Combined, side); return (s.CalX, s.CalY, session.CalPad?.Key ?? ""); }
-    void ForgetRing(int side) { ringSets[side].Clear(); ringMean[side] = null; pending[side] = measured[side] = false; ringText[side] = ringNote[side] = ""; }
+    void ForgetRing(int side) { series[side].Clear(); circles[side] = left[side] = null; ringText[side] = ringNote[side] = ""; }
 
-    /// <summary>The results of both sticks, one under the other.</summary>
+    /// <summary>The results of both sticks, one under the other. They stay while the other stick is measured.</summary>
     void ShowRing() { asymResult.Text = string.Join("\n\n", ringText.Where(t => t.Length > 0)); asymWarn.Text = string.Join("\n", Enumerable.Range(0, 2).Where(i => ringNote[i].Length > 0).Select(i => SideName(i) + " : " + ringNote[i])); }
-    bool CanApply(int side) => pending[side] && ringBase[side] == RingBase(side) && ringMean[side] is { Valid: true };      // not over another centre
+    bool CanApply(int side) => series[side].CanApply && ringBase[side] == RingBase(side);      // not over another centre
 
     void StopRing()
     {
@@ -191,11 +211,9 @@ internal sealed class CalibrationPage : Grid
 
     void FinishRing()
     {
-        int side = ringSide; ringSide = -1;
-        var active = AsymOf(Combined, side);
-        var r = ring.Result(); measured[side] = true;
-        var set = ringSets[side]; if (r.Usable) { set.Add(r.Fit); pending[side] = true; }
-        var mean = ringMean[side] = set.Count > 0 ? StickAsym.Average(set) : r.Fit; double differ = StickAsym.Disagreement(set);
+        int side = ringSide, other = 1 - side; ringSide = -1; var set = series[side];
+        var active = AsymOf(Combined, side) is { On: true } on ? on : null;
+        var r = ring.Result(); var outcome = set.Add(r, active != null); var rest = active == null ? null : ring.Result(active);
         string P(double v) => (v * 100).ToString("0.0") + " %";
         double At(double deg) => r.Fit.R * r.Fit.FactorAt(deg * Math.PI / 180);
         var lines = new List<string>
@@ -203,36 +221,69 @@ internal sealed class CalibrationPage : Grid
             Loc.T("cal.asym.result", SideName(side), P(r.Asymmetry), P(r.Repeat), P(r.Fit.R)),
             Loc.T("cal.asym.dirs", P(At(90)), P(At(270)), P(At(180)), P(At(0))),
         };
-        if (set.Count > 1) lines.Add(Loc.T("cal.asym.mean", set.Count, P(mean.Asymmetry), P(differ)));
-        if (active is { On: true }) lines.Add(Loc.T("cal.asym.after", P(ring.Result(active).Asymmetry)));
+        if (set.Count > 1) lines.Add(Loc.T("cal.asym.mean", set.Count, P(set.Mean!.Asymmetry), P(set.Disagreement)));
+        if (rest != null) lines.Add(Loc.T("cal.asym.after", P(rest.Asymmetry)));
         ringText[side] = string.Join("\n", lines);
-        var notes = new List<string>();
-        if (r.Verdict != AsymVerdict.Ok) notes.Add(Loc.T("cal.asym.bad." + r.Verdict.ToString().ToLowerInvariant()));
-        else
+        if (set.Mean != null) circles[side] = Circle(set.Mean.R);
+
+        var notes = new List<string>(); string bad = Loc.T("cal.asym.bad." + r.Verdict.ToString().ToLowerInvariant());
+        if (outcome == RingOutcome.Refused) notes.Add(bad);
+        else if (outcome == RingOutcome.OtherRing) notes.Add(Loc.T("cal.asym.otherring", P(r.Fit.R), P(set.Mean!.R)));
+        else if (outcome == RingOutcome.Kept)
         {
             if (r.Negligible) notes.Add(Loc.T("cal.asym.small"));
-            if (set.Count == 1) notes.Add(Loc.T("cal.asym.again"));
-            else if (differ > mean.Asymmetry * .6) notes.Add(Loc.T("cal.asym.differ"));
+            if (!set.Complete) notes.Add(Loc.T("cal.asym.again", RingSeries.Wanted - set.Count));
+            if (set.Doubtful) notes.Add(Loc.T("cal.asym.differ"));
             if (r.OffCentre) notes.Add(Loc.T("cal.asym.offcentre", P(r.Fit.Offset)));
         }
+        else { left[side] = rest!.Fit.Outline(72); circles[side] = Circle(rest.Fit.R); }
         var st = StickOf(Combined, side);
         if (st.X == null || st.Y == null) notes.Add(Loc.T("cal.asym.nocal"));
         if (st.Bypass) notes.Add(Loc.T("cal.asym.bypass"));
         ringNote[side] = string.Join("\n", notes); ShowRing();
-        Log.Info($"Asymmetry {(side == 0 ? "left" : "right")}: {r.Verdict}, {P(r.Asymmetry)}, laps differ by {P(r.Repeat)}, {r.Points} points ({r.Rejected} dropped), {r.Fit}; {set.Count} kept, mean {P(mean.Asymmetry)}, they differ by {P(differ)}" + (active is { On: true } ? $", left with the correction {P(ring.Result(active).Asymmetry)}" : ""));
+        Log.Info($"Asymmetry {(side == 0 ? "left" : "right")}: {outcome}, {r.Verdict}, {P(r.Asymmetry)}, laps differ by {P(r.Repeat)}, {r.Points} points ({r.Rejected} dropped), {r.Fit}; {set.Count} kept" + (set.Mean is { } mean ? $", mean {P(mean.Asymmetry)}, they differ by {P(set.Disagreement)}" : "") + (rest != null ? $", left with the correction {P(rest.Asymmetry)}" : ""));
         UpdateAsym();
+
+        string name = SideName(side); (string, Action) close = (Loc.T("cal.pop.close"), ClosePop);
+        (string, Action) again = (Loc.T("cal.pop.retry"), () => StartRing(side)), otherStick = (Loc.T(other == 0 ? "cal.asym.left" : "cal.asym.right"), () => StartRing(other)), use = (Loc.T("cal.asym.apply"), () => { ClosePop(); ApplyAsym(); });
+        switch (outcome)
+        {
+            case RingOutcome.Refused: ShowPop(false, Loc.T("cal.pop.bad", name), bad, again, close); break;
+            case RingOutcome.OtherRing: ShowPop(false, Loc.T("cal.pop.bad", name), notes[0], again, close); break;
+            case RingOutcome.Check: ShowPop(true, Loc.T("cal.pop.check", name, P(rest!.Asymmetry)), Loc.T("cal.pop.check.text", P(r.Asymmetry), P(r.Fit.R)), close); break;
+            case RingOutcome.Kept when !set.Complete: ShowPop(true, Loc.T("cal.pop.kept", name, set.Count, RingSeries.Wanted), Loc.T("cal.pop.replace"), (Loc.T("cal.pop.next", set.Count + 1), () => StartRing(side)), close); break;
+            default:
+                string text = Loc.T("cal.pop.all.text", P(set.Mean!.Asymmetry), P(set.Disagreement)) + (set.Doubtful ? "\n\n" + Loc.T("cal.asym.differ") : "");
+                if (!CanApply(side)) ShowPop(false, Loc.T("cal.pop.all", name, set.Count), Loc.T("cal.asym.bad.toolarge"), close);
+                else if (series[other] is { Complete: false, Applied: false }) ShowPop(true, Loc.T("cal.pop.all", name, set.Count), text + "\n\n" + Loc.T("cal.pop.all.other"), otherStick, use, close);
+                else ShowPop(true, Loc.T("cal.pop.all", name, set.Count), text, use, close);
+                break;
+        }
     }
+
+    /// <summary>The first button is the one to go on with.</summary>
+    void ShowPop(bool good, string title, string text, params (string Text, Action Do)[] buttons)
+    {
+        popTitle.Text = (good ? "✔ " : "▲ ") + title; popTitle.Foreground = good ? Ui.Ok : Ui.Warn; popText.Text = text; popButtons.Children.Clear();
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            var act = buttons[i].Do; var b = Ui.Btn(buttons[i].Text, (_, _) => act(), i == 0); b.Margin = new Thickness(4); popButtons.Children.Add(b);
+        }
+        pop.Visibility = System.Windows.Visibility.Visible;
+        Dispatcher.BeginInvoke(() => { if (IsVisible && pop.IsVisible) pop.Focus(); }, System.Windows.Threading.DispatcherPriority.Input);      // Escape closes; the buttons are one Tab away, so a key pressed by chance starts nothing
+    }
+    void ClosePop() { pop.Visibility = System.Windows.Visibility.Collapsed; popButtons.Children.Clear(); }
 
     void ApplyAsym()
     {
         var sides = Enumerable.Range(0, 2).Where(CanApply).ToList(); if (sides.Count == 0) return;
-        var next = session.Bridge.Calibration; foreach (int i in sides) next = WithAsym(next, i, ringMean[i]! with { On = true });
+        var next = session.Bridge.Calibration; foreach (int i in sides) next = WithAsym(next, i, series[i].Mean! with { On = true });
         string? name = session.ActiveCalibration.Entry?.Name;
         if (name != null) Report(session.EditCalibration(next, true));
         else { name = AskName(); if (name == null) return; Report(session.SaveCalibration(name, next)); }
         profileTouched = false;
-        foreach (int i in sides) { pending[i] = measured[i] = false; ringText[i] = ringNote[i] = ""; }
-        Log.Info($"Asymmetry correction applied: {string.Join(", ", sides.Select(i => (i == 0 ? "left " : "right ") + ringMean[i]))}");
+        foreach (int i in sides) { series[i].MarkApplied(); circles[i] = left[i] = null; ringText[i] = ringNote[i] = ""; }
+        Log.Info($"Asymmetry correction applied: {string.Join(", ", sides.Select(i => (i == 0 ? "left " : "right ") + series[i].Mean))}");
         ShowRing(); asymResult.Text = "✔ " + Loc.T("cal.asym.applied", string.Join(" + ", sides.Select(SideName)), name); undoBtn.Visibility = System.Windows.Visibility.Visible; Refill();
     }
 
@@ -245,6 +296,7 @@ internal sealed class CalibrationPage : Grid
 
     void DeleteAsym()
     {
+        for (int i = 0; i < 2; i++) if (series[i].Applied) ForgetRing(i);
         Report(session.EditCalibration(WithAsym(WithAsym(session.Bridge.Calibration, 0, null), 1, null), true)); profileTouched = false;
         asymResult.Text = "✔ " + Loc.T("cal.asym.deleted"); asymWarn.Text = "";
         undoBtn.Visibility = System.Windows.Visibility.Visible; Refill();
@@ -258,11 +310,27 @@ internal sealed class CalibrationPage : Grid
         asymState.Text = Line(0) + "\n" + Line(1);
         bool any = shown[0] != null || shown[1] != null, running = ringSide >= 0;
         asymOn.Visibility = Vis(any); asymOn.IsChecked = shown[0] is { On: true } || shown[1] is { On: true };
+        asymRun.Visibility = Vis(running);
+        if (running) asymRun.Text = series[ringSide] is { Applied: true } && shown[ringSide] is { On: true } ? Loc.T("cal.asym.running.check", SideName(ringSide)) : Loc.T("cal.asym.running", SideName(ringSide), series[ringSide].Count + 1, Math.Max(RingSeries.Wanted, series[ringSide].Count + 1));
+        for (int i = 0; i < 2; i++) ShowDots(i);
         ringLeft.IsEnabled = ringRight.IsEnabled = !running; ringStop.Visibility = asymProgress.Visibility = Vis(running);
         asymApply.Visibility = Vis(!running && (CanApply(0) || CanApply(1)));
         asymApply.Content = Loc.T("cal.asym.apply") + (CanApply(0) && CanApply(1) ? $" ({SideName(0)} + {SideName(1)})" : CanApply(0) ? $" ({SideName(0)})" : CanApply(1) ? $" ({SideName(1)})" : "");
-        asymForget.Visibility = Vis(!running && ringSets.Any(l => l.Count > 0));
+        asymForget.Visibility = Vis(!running && series.Any(l => l.Count > 0));
         asymDelete.Visibility = Vis(!running && any);
+    }
+
+    /// <summary>Under each stick: one dot per measurement, in the colour of its outline.</summary>
+    void ShowDots(int side)
+    {
+        var t = ringDots[side]; var set = series[side]; t.Inlines.Clear();
+        if (set.Applied) { t.Inlines.Add(new System.Windows.Documents.Run(Loc.T("cal.asym.dots.applied")) { Foreground = Ui.Ok }); return; }
+        for (int i = 0; i < Math.Max(RingSeries.Wanted, set.Count); i++)
+        {
+            bool done = i < set.Count, now = ringSide == side && i == set.Count; var c = StickView.TraceColors[i % StickView.TraceColors.Length];
+            t.Inlines.Add(new System.Windows.Documents.Run((done ? "● " : now ? "◐ " : "○ ") + (i + 1) + "    ") { Foreground = done ? new System.Windows.Media.SolidColorBrush(c) : now ? Ui.Accent : Ui.Muted });
+        }
+        t.Inlines.Add(new System.Windows.Documents.Run(Loc.T("cal.asym.dots", Math.Min(set.Count, RingSeries.Wanted), RingSeries.Wanted)) { Foreground = Ui.Muted });
     }
 
     void Update()
@@ -373,15 +441,14 @@ internal sealed class CalibrationPage : Grid
             if (cal.Phase != CalPhase.Idle) { v.Reference = null; v.Set(raw, raw, 0, showGate && v.Cloud == null ? gate : null, false); return; }
             // hollow dot = the stick after centre / range calibration, filled dot = with the asymmetry and rim corrections
             var c = Calibrated(raw, st); var even = StickShape.Correct(c.X, c.Y, st.Asym, st.Rim);
-            double[]? outline = null;
-            if (ringSide == side) { outline = ring.Live; v.Reference = null; }
-            else if (measured[side] && ringMean[side] is { R: > 0 } m)
-            {
-                if (!ReferenceEquals(drawn[side], m)) { drawn[side] = m; outlines[side] = m.Outline(72); circles[side] = Circle(m.R); }
-                outline = outlines[side]; v.Reference = circles[side];
-            }
-            else v.Reference = null;
-            v.Set(c, even, 0, outline, st.Asym != null || st.Rim != null);
+            v.Set(c, even, 0, null, st.Asym != null || st.Rim != null);
+        }
+        // the measurements with the ring: earlier outlines as lines, the one under way filled, and the perfect circle dashed
+        for (int i = 0; i < 2; i++)
+        {
+            var st = StickOf(p, i); var raw = i == 0 ? s.Raw.L : s.Raw.R; var c = Calibrated(raw, st); var v = ringViews[i];
+            v.Traces = series[i].Applied ? null : series[i].Traces; v.Reference = ringSide == i ? null : circles[i];
+            v.Set(c, StickShape.Correct(c.X, c.Y, st.Asym, st.Rim), 0, ringSide == i ? ring.Live : left[i], st.Asym != null || st.Rim != null);
         }
     }
 }

@@ -50,6 +50,12 @@ internal sealed class StickView : ResponsiveSquare
     public double[]? Reference { get => reference; set { if (ReferenceEquals(reference, value)) return; reference = value; InvalidateVisual(); } }
     double[]? reference;
 
+    /// <summary>Colours of the outlines kept from one measurement to the next.</summary>
+    public static readonly Color[] TraceColors = [Color.FromRgb(0x7A, 0xA2, 0xF7), Color.FromRgb(0xFB, 0xBF, 0x24), Color.FromRgb(0xC0, 0x84, 0xFC)];
+    /// <summary>Earlier outlines, line only, under the one being measured.</summary>
+    public IReadOnlyList<double[]>? Traces { get => traces; set { if (ReferenceEquals(traces, value) && traceCount == (value?.Count ?? 0)) return; traces = value; traceCount = value?.Count ?? 0; InvalidateVisual(); } }
+    IReadOnlyList<double[]>? traces; int traceCount;
+
     /// <summary>Directions done in the return-to-centre step (0 = right, counter-clockwise), drawn around the circle; null = none.</summary>
     public bool[]? Marks { get => marks; set { if (marks == null && value == null) return; marks = value; InvalidateVisual(); } }
     bool[]? marks;
@@ -221,6 +227,7 @@ internal sealed class StickView : ResponsiveSquare
             var geo = new PathGeometry(); geo.Figures.Add(fig);
             dc.DrawGeometry(fill, line, geo);
         }
+        if (traces != null) for (int i = 0; i < traces.Count; i++) Outline(traces[i], null, new Pen(new SolidColorBrush(TraceColors[i % TraceColors.Length]), 2));
         if (gate != null && gate.Any(g => g > 0)) Outline(gate, new SolidColorBrush(Color.FromArgb(50, 61, 214, 198)), new Pen(Ui.Accent, 1.5));
         if (reference != null) Outline(reference, null, new Pen(Ui.Raw, 1.5) { DashStyle = DashStyles.Dash });
         if (marks != null)
