@@ -20,9 +20,9 @@ internal abstract class ResponsiveSquare : FrameworkElement
 
 internal static class Zones
 {
-    public static readonly Color Dead = Color.FromRgb(0x84, 0x3F, 0x4C), Axis = Color.FromRgb(0x43, 0x6A, 0xA6), Max = Color.FromRgb(0x2F, 0x80, 0x6B),
-        Anti = Color.FromRgb(0x9A, 0x7B, 0xD0), DeadLine = Color.FromRgb(0xD9, 0x82, 0x90), MaxLine = Color.FromRgb(0x5F, 0xC2, 0xA2),
-        Low = Color.FromRgb(0x1B, 0x21, 0x2E), High = Color.FromRgb(0x3A, 0x48, 0x66), Outside = Color.FromRgb(0x16, 0x1A, 0x24);
+    public static readonly Color Dead = Color.FromRgb(0xB2, 0x25, 0x4E), Axis = Color.FromRgb(0x22, 0x73, 0xE9), Max = Color.FromRgb(0x07, 0x95, 0x79),
+        Anti = Color.FromRgb(0xB3, 0x84, 0xFF), DeadLine = Color.FromRgb(0xFD, 0x8F, 0xA2), MaxLine = Color.FromRgb(0x1D, 0xE4, 0xB4),
+        Low = Color.FromRgb(0x02, 0x06, 0x1E), High = Color.FromRgb(0x29, 0x44, 0x85), Outside = Color.FromRgb(0x01, 0x02, 0x0C);
     public static Color Lerp(Color a, Color b, double t) => Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
     public static FrameworkElement Swatch(Color c) => new Border { Width = 11, Height = 11, Background = new SolidColorBrush(c), CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
 }
@@ -68,7 +68,7 @@ internal sealed class StickView : ResponsiveSquare
         if (cloud is not { } k || k.Points.Length == 0) return;
         double off = Math.Sqrt(k.Center.X * k.Center.X + k.Center.Y * k.Center.Y), zoom = .6 / Math.Max(.01, Math.Max(k.Radius, off));
         Point Z(double x, double y) => new(c.X + (x - k.Center.X) * zoom * rad, c.Y - (y - k.Center.Y) * zoom * rad);
-        dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(40, 61, 214, 198)), new Pen(Ui.Accent, 1.5), c, k.Radius * zoom * rad, k.Radius * zoom * rad);
+        dc.DrawEllipse(Ui.AccentTint(40), new Pen(Ui.Accent, 1.5), c, k.Radius * zoom * rad, k.Radius * zoom * rad);
         foreach (var v in k.Points) dc.DrawEllipse(Ui.Raw, null, Z(v.X, v.Y), 3.5, 3.5);
         var mid = new Pen(Ui.Accent, 2); dc.DrawLine(mid, new Point(c.X - 7, c.Y), new Point(c.X + 7, c.Y)); dc.DrawLine(mid, new Point(c.X, c.Y - 7), new Point(c.X, c.Y + 7));
         var zero = Z(0, 0); var old = new Pen(Ui.Warn, 1.5); dc.DrawLine(old, new Point(zero.X - 5, zero.Y - 5), new Point(zero.X + 5, zero.Y + 5)); dc.DrawLine(old, new Point(zero.X - 5, zero.Y + 5), new Point(zero.X + 5, zero.Y - 5));
@@ -228,7 +228,7 @@ internal sealed class StickView : ResponsiveSquare
             dc.DrawGeometry(fill, line, geo);
         }
         if (traces != null) for (int i = 0; i < traces.Count; i++) Outline(traces[i], null, new Pen(new SolidColorBrush(TraceColors[i % TraceColors.Length]), 2));
-        if (gate != null && gate.Any(g => g > 0)) Outline(gate, new SolidColorBrush(Color.FromArgb(50, 61, 214, 198)), new Pen(Ui.Accent, 1.5));
+        if (gate != null && gate.Any(g => g > 0)) Outline(gate, Ui.AccentTint(50), new Pen(Ui.Accent, 1.5));
         if (reference != null) Outline(reference, null, new Pen(Ui.Raw, 1.5) { DashStyle = DashStyles.Dash });
         if (marks != null)
             for (int i = 0; i < marks.Length; i++)

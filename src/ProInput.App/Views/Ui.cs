@@ -10,10 +10,33 @@ internal static class Ui
     /// <summary>Windows high-contrast mode: the system colours replace the theme so text and borders always have the contrast the user asked for.</summary>
     static readonly bool HighContrast = SystemParameters.HighContrast;
     static Brush Pick(string hex, Brush system) => HighContrast ? system : B(hex);
-    public static readonly Brush Bg = Pick("#12151C", SystemColors.WindowBrush), Panel = Pick("#1A1F2B", SystemColors.WindowBrush), Panel2 = Pick("#222938", SystemColors.ControlBrush),
-        Line = Pick("#2E3648", SystemColors.WindowTextBrush), Text = Pick("#E8ECF4", SystemColors.WindowTextBrush), Muted = Pick("#A3ADC2", SystemColors.GrayTextBrush),
-        Accent = Pick("#3DD6C6", SystemColors.HighlightBrush), AccentDark = Pick("#0E3B38", SystemColors.ControlBrush),
-        Ok = Pick("#4ADE80", SystemColors.WindowTextBrush), Warn = Pick("#FBBF24", SystemColors.WindowTextBrush), Err = Pick("#F87171", SystemColors.WindowTextBrush), Raw = Pick("#A3ADC2", SystemColors.GrayTextBrush);
+    public static readonly Brush Bg = Pick("#010104", SystemColors.WindowBrush), Panel = Pick("#050A1B", SystemColors.WindowBrush), Panel2 = Pick("#111B30", SystemColors.ControlBrush),
+        Line = Pick("#25314C", SystemColors.WindowTextBrush), Text = Pick("#E9ECF2", SystemColors.WindowTextBrush), Muted = Pick("#A3ADC2", SystemColors.GrayTextBrush),
+        Accent = Pick("#04DECC", SystemColors.HighlightBrush), AccentDark = Pick("#003631", SystemColors.ControlBrush),
+        Ok = Pick("#10E878", SystemColors.WindowTextBrush), Warn = Pick("#FEC53C", SystemColors.WindowTextBrush), Err = Pick("#FD7676", SystemColors.WindowTextBrush), Raw = Pick("#A3ADC2", SystemColors.GrayTextBrush);
+
+    /// <summary>The accent as a transparent fill.</summary>
+    public static SolidColorBrush AccentTint(byte alpha) { var c = ((SolidColorBrush)Accent).Color; var b = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B)); b.Freeze(); return b; }
+
+    /// <summary>Windows' Fluent theme paints check boxes, sliders and the like in the accent colour chosen in Windows, blue by default. The theme looks these brushes up by name:
+    /// the ones put here, in the application's own resources, come first. Left alone in high-contrast mode.</summary>
+    public static void UseAccent(ResourceDictionary app)
+    {
+        if (HighContrast) return;
+        var color = ((SolidColorBrush)Accent).Color;
+        void Set(string key, double opacity = 1) { var b = new SolidColorBrush(color) { Opacity = opacity }; b.Freeze(); app[key] = b; }
+        foreach (var part in new[] { "CheckBoxCheckBackgroundFill", "CheckBoxCheckBackgroundStroke" })
+            foreach (var state in new[] { "Checked", "Indeterminate" }) { Set(part + state); Set(part + state + "PointerOver", .9); Set(part + state + "Pressed", .8); }
+        Set("SliderThumbBackground"); Set("SliderThumbBackgroundPointerOver", .9);
+        Set("ProgressBarForeground"); Set("ComboBoxItemPillFillBrush"); Set("ComboBoxBorderBrushFocused"); Set("TextControlFocusedBorderBrush"); Set("TextControlSelectionHighlightColor", .6);
+        foreach (var key in new[] { "RadioButtonOuterEllipseCheckedFill", "RadioButtonOuterEllipseCheckedStroke" }) Set(key);
+        foreach (var key in new[] { "RadioButtonOuterEllipseCheckedStrokePointerOver", "RadioButtonCheckOuterEllipseCheckedFillPointerOver" }) Set(key, .9);
+        foreach (var key in new[] { "RadioButtonCheckOuterEllipseCheckedStrokePressed", "RadioButtonCheckOuterEllipseCheckedFillPressed" }) Set(key, .8);
+        // the line under the text box being typed in: same gradient as the theme's, a sharp accent edge on the last pixel
+        var line = new LinearGradientBrush { MappingMode = BrushMappingMode.Absolute, StartPoint = new Point(0, 0), EndPoint = new Point(0, 2), RelativeTransform = new ScaleTransform(1, -1, 0, .5) };
+        line.GradientStops.Add(new GradientStop(color, 1)); line.GradientStops.Add(new GradientStop(Color.FromArgb(0x12, 255, 255, 255), 1)); line.Freeze(); app["TextControlBorderBrushFocused"] = line;
+        app["ComboBoxDropDownBackground"] = Panel2; app["ComboBoxDropDownBorderBrush"] = Line;      // open lists: the cards' blue rather than grey
+    }
 
     public static TextBlock Label(string text, double size = 13, bool bold = false, Brush? color = null, bool wrap = true) => new()
     {

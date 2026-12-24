@@ -1,4 +1,14 @@
-# ProInput 0.13.4 — Journal des versions / Changelog
+# ProInput 0.13.5 — Journal des versions / Changelog
+
+## Nouvelles couleurs / New colours (0.13.5)
+
+**FR**
+- Fond presque noir, cartes bleu nuit, couleurs plus vives, graphes des sticks compris.
+- Les cases cochées, les sliders et les barres de progression prennent le turquoise de ProInput au lieu de la couleur d'accentuation de Windows. Rien ne change en mode contraste élevé.
+
+**EN**
+- Near-black background, midnight-blue cards, more vivid colours, stick graphs included.
+- Ticked boxes, sliders and progress bars use ProInput's turquoise instead of the Windows accent colour. Nothing changes in high-contrast mode.
 
 ## Mesure de latence plus fidèle / More faithful latency measurement (0.13.4)
 

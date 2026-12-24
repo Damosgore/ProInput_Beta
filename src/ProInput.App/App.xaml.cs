@@ -11,7 +11,7 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
-        base.OnStartup(e);
+        base.OnStartup(e); Ui.UseAccent(Resources);
         if (e.Args.Any(a => string.Equals(a, "--quit", StringComparison.OrdinalIgnoreCase)))
         {   // used by the installer and uninstaller: ask the running copy to exit cleanly (pad released, settings saved), then leave
             try { if (EventWaitHandle.TryOpenExisting("ProInput.Quit", out var q)) { q.Set(); q.Dispose(); } } catch { }
