@@ -78,10 +78,10 @@ internal sealed class CalibrationPage : Grid
             var col = Ui.Stack(name, ringViews[i], ringDots[i]); SetColumn(col, i); ringGrid.Children.Add(col);
         }
 
+        foreach (var t in new[] { stepDesc, result, warn, calInfo, calNote, asymResult, asymWarn }) Ui.HideEmpty(t);
         var page = Ui.Stack(Ui.Title("cal.title"), Ui.Sub(Loc.T("cal.intro")), new Border { Height = 12 },
             Ui.Card(Ui.Stack(Ui.H2("cal.used"), padInfo, new Border { Height = 8 }, Ui.Row(calBox, rename, delete), calInfo, calNote, rimOn, autoBox)),
-            Ui.Card(Ui.Stack(stepTitle, stepDesc, lapText, progress, views, Ui.Row(skip))),
-            Ui.Card(Ui.Stack(result, warn, choices, Ui.Row(start, apply, undoBtn))),
+            Ui.Card(Ui.Stack(stepTitle, stepDesc, lapText, progress, views, result, warn, choices, new Border { Height = 8 }, Ui.Row(apply, start, skip, undoBtn))),
             Ui.Card(Ui.Stack(Ui.H2("cal.asym.title"), Ui.Sub(Loc.T("cal.asym.desc")), Ui.Label(Loc.T("cal.asym.how"), 13), new Border { Height = 8 },
                 asymState, asymOn, new Border { Height = 8 }, ringGrid, asymRun, asymProgress, new Border { Height = 8 }, asymButtons, asymResult, asymWarn)));
         Children.Add(Ui.Scroll(page));
@@ -348,7 +348,8 @@ internal sealed class CalibrationPage : Grid
         skip.Visibility = turns || cal.Phase == CalPhase.Returns ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
         skip.Content = Loc.T(turns ? "cal.laps.skip" : "cal.ret.skip"); skip.ToolTip = Loc.T(turns ? "cal.laps.skip.hint" : "cal.ret.skip.hint");
         lapText.Visibility = turns ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed; if (turns) ShowLaps();
-        start.IsEnabled = !running; apply.Visibility = choices.Visibility = cal.Phase == CalPhase.Done ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        start.Visibility = running ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible; progress.Visibility = running ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        apply.Visibility = choices.Visibility = cal.Phase == CalPhase.Done ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
         if (cal.Phase == CalPhase.Done) ShowResult();
     }
 

@@ -1,4 +1,12 @@
-# ProInput 0.13.1 — Journal des versions / Changelog
+# ProInput 0.13.2 — Journal des versions / Changelog
+
+## Calibration guidée en une seule carte / Guided calibration in one card (0.13.2)
+
+**FR**
+- Le bouton « Lancer la calibration », les graphes, le résultat et les corrections à appliquer sont réunis dans la même carte. La barre de progression n'apparaît que pendant la calibration.
+
+**EN**
+- The "Start calibration" button, the graphs, the result and the corrections to apply are now in the same card. The progress bar only shows during the calibration.
 
 ## Mesure d'asymétrie plus lisible / Clearer asymmetry measurement (0.13.1)
 

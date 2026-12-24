@@ -20,6 +20,12 @@ internal static class Ui
         Text = text, FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
         Foreground = color ?? Text, TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center,
     };
+    /// <summary>The text takes no room while it is empty.</summary>
+    public static TextBlock HideEmpty(TextBlock t)
+    {
+        var style = new Style(typeof(TextBlock)); var empty = new Trigger { Property = TextBlock.TextProperty, Value = "" };
+        empty.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed)); style.Triggers.Add(empty); t.Style = style; return t;
+    }
     public static TextBlock Title(string key) => Label(Loc.T(key), 24, true);
     public static TextBlock Sub(string text) => Label(text, 13, false, Muted);
     public static TextBlock H2(string key) => Label(Loc.T(key), 15, true, Accent);
