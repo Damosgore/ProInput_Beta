@@ -1,13 +1,15 @@
-# ProInput 0.13.3 — Journal des versions / Changelog
+# ProInput 0.13.4 — Journal des versions / Changelog
 
-## Mesure de latence plus fidèle / More faithful latency measurement (0.13.3)
+## Mesure de latence plus fidèle / More faithful latency measurement (0.13.4)
 
 **FR**
-- Le test de latence lit les manettes depuis un programme séparé, comme un jeu. Il les lisait depuis ProInput lui-même, à côté de la boucle qu'il mesurait, ce qui pouvait la ralentir et gonfler le résultat.
+- Le test de latence lit les manettes depuis un programme séparé, comme un jeu. Il les lisait depuis ProInput lui-même, à côté de la boucle qu'il mesurait, ce qui la ralentissait et gonflait le résultat : sur un portable à 4 cœurs, environ 0,9 ms et des pics de plus de 20 ms affichés, pour 0,3 ms et 0,7 ms au plus en réalité.
+- Le test ne confond plus la manette de test et la manette émulée quand Windows les numérote dans l'autre ordre.
 - Le fichier exporté contient les réglages du test, le processeur, l'alimentation, et le rythme de la boucle pendant le test seulement.
 
 **EN**
-- The latency test reads the controllers from a separate program, as a game does. It used to read them from ProInput itself, beside the loop it measured, which could slow it down and inflate the result.
+- The latency test reads the controllers from a separate program, as a game does. It used to read them from ProInput itself, beside the loop it measured, which slowed it down and inflated the result: on a 4-core laptop, about 0.9 ms with spikes over 20 ms shown, for 0.3 ms and 0.7 ms at most in reality.
+- The test no longer mixes up the test pad and the emulated pad when Windows numbers them the other way round.
 - The exported file holds the settings of the test, the processor, the power supply, and the pace of the loop during the test only.
 
 ## Calibration guidée en une seule carte / Guided calibration in one card (0.13.2)

@@ -112,6 +112,13 @@ public static class NumberInput
     }
 }
 
+/// <summary>The latency test's two pads: the emulated one copies the test pad, so it can only change after it.</summary>
+public static class LatencyPairs
+{
+    /// <summary>The differences "emulated minus test pad" are mostly negative: the two were taken for each other.</summary>
+    public static bool Reversed(IReadOnlyCollection<double> added) => added.Count > 0 && added.Count(x => x < 0) * 2 > added.Count;
+}
+
 /// <summary>Small pure helpers for the diagnostic report's CPU and power-plan lines.</summary>
 public static class CpuReport
 {

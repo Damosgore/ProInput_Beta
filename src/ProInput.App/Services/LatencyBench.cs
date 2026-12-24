@@ -72,7 +72,8 @@ internal static class LatencyBench
             await Task.Delay(800, ct);
 
             int slotA = -1, slotB = -1;
-            slotA = await Task.Run(() => FindSlot(a, neutral, pressed), ct);
+            // both pads move when A does (B follows it): the source's own slot tells which is A, not the order of the slots, which Windows gives out as it likes
+            slotA = Bridge.XSlotOf(src); if (slotA < 0) slotA = await Task.Run(() => FindSlot(a, neutral, pressed), ct);
             if (slotA < 0) throw new InvalidOperationException("XInput slot of the test pad not found");
             slotB = await Task.Run(() => FindSlot(a, neutral, pressed, slotA), ct);
             if (slotB < 0) throw new InvalidOperationException("XInput slot of the emulated pad not found");
@@ -120,6 +121,11 @@ internal static class LatencyBench
             th.Start();
             await tcs.Task;
             var loopGaps = Stats.Summarize(bridge.LoopUs.Snapshot());
+            if (LatencyPairs.Reversed(added))
+            {   // B cannot change before A, which it copies
+                Log.Warn($"Latency test: the two pads were taken for each other (slots {slotA} and {slotB}), result put the right way round");
+                (direct, via) = (via, direct); added = [.. added.Select(x => -x)]; (slotA, slotB) = (slotB, slotA);
+            }
             if (added.Count < 20) throw new InvalidOperationException("Too few valid samples (" + added.Count + ")");
             return new LatencyResult(added.Count, Stats.Summarize(direct), Stats.Summarize(via), Stats.Summarize(added), [.. added], slotA, slotB,
                 GC.CollectionCount(0) - g0, GC.CollectionCount(1) - g1, GC.CollectionCount(2) - g2, (GC.GetTotalPauseDuration() - pause0).TotalMilliseconds,
