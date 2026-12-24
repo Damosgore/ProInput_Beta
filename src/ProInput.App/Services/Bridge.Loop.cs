@@ -168,7 +168,7 @@ internal sealed partial class Bridge
                 {
                     raw = fast ? fastState : ReadDirect(); reads++;
                     bool rawChanged = !haveRaw || raw != previous;
-                    if (rawChanged) { changes++; previous = raw; haveRaw = true; }
+                    if (rawChanged) { changes++; previous = raw; haveRaw = true; Tap.Write(raw.L, raw.R); }
                     if (rawChanged || !haveOut || !ReferenceEquals(p, outFor))
                     {   // the engine is a pure function of the input and the profile: while both are the same, the previous result and its wire form are still right
                         long t0 = Stopwatch.GetTimestamp();

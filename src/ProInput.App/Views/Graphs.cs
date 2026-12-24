@@ -46,11 +46,35 @@ internal sealed class StickView : ResponsiveSquare
         firstDraw = false; raw = r; output = o; dead = deadZone; gate = measuredGate; showOut = showOutput; InvalidateVisual();
     }
 
+    /// <summary>Dashed reference outline (the perfect circle a measured ring is compared with), null = none.</summary>
+    public double[]? Reference { get => reference; set { if (ReferenceEquals(reference, value)) return; reference = value; InvalidateVisual(); } }
+    double[]? reference;
+
+    /// <summary>Directions done in the return-to-centre step (0 = right, counter-clockwise), drawn around the circle; null = none.</summary>
+    public bool[]? Marks { get => marks; set { if (marks == null && value == null) return; marks = value; InvalidateVisual(); } }
+    bool[]? marks;
+    /// <summary>Rest positions of the stick, drawn enlarged around the middle of the view with their centre and the circle that holds them; null = none.</summary>
+    public (Vec[] Points, Vec Center, double Radius)? Cloud { get => cloud; set { if (cloud == null && value == null) return; cloud = value; InvalidateVisual(); } }
+    (Vec[] Points, Vec Center, double Radius)? cloud;
+
+    void DrawCloud(DrawingContext dc, Point c, double rad, Typeface tf, double dpi)
+    {
+        if (cloud is not { } k || k.Points.Length == 0) return;
+        double off = Math.Sqrt(k.Center.X * k.Center.X + k.Center.Y * k.Center.Y), zoom = .6 / Math.Max(.01, Math.Max(k.Radius, off));
+        Point Z(double x, double y) => new(c.X + (x - k.Center.X) * zoom * rad, c.Y - (y - k.Center.Y) * zoom * rad);
+        dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(40, 61, 214, 198)), new Pen(Ui.Accent, 1.5), c, k.Radius * zoom * rad, k.Radius * zoom * rad);
+        foreach (var v in k.Points) dc.DrawEllipse(Ui.Raw, null, Z(v.X, v.Y), 3.5, 3.5);
+        var mid = new Pen(Ui.Accent, 2); dc.DrawLine(mid, new Point(c.X - 7, c.Y), new Point(c.X + 7, c.Y)); dc.DrawLine(mid, new Point(c.X, c.Y - 7), new Point(c.X, c.Y + 7));
+        var zero = Z(0, 0); var old = new Pen(Ui.Warn, 1.5); dc.DrawLine(old, new Point(zero.X - 5, zero.Y - 5), new Point(zero.X + 5, zero.Y + 5)); dc.DrawLine(old, new Point(zero.X - 5, zero.Y + 5), new Point(zero.X + 5, zero.Y - 5));
+        var ft = new FormattedText(Loc.T("cal.ret.zoom", zoom.ToString("0")), System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, tf, 11, Ui.Muted, dpi);
+        dc.DrawText(ft, new Point(c.X - rad + 6, c.Y + rad - ft.Height - 4));
+    }
+
     /// <summary>Sets the settings the map is drawn from. The map is recomputed at full resolution in the background, always for the latest settings,
     /// so dragging a slider never falls back to a coarse picture.</summary>
     public void SetStick(Stick? s)
     {
-        var n = s is null ? null : s with { X = null, Y = null };
+        var n = s?.WithoutCalibration();
         if (n == stick && (n == null || bmp != null || running)) return;
         stick = n;
         if (n == null) { bmp = null; InvalidateVisual(); return; }
@@ -185,18 +209,27 @@ internal sealed class StickView : ResponsiveSquare
         Card("↑", 0, -1); Card("↓", 0, 1); Card("←", -1, 0); Card("→", 1, 0);
 
         if (bmp == null && dead > 0) dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(40, 248, 113, 113)), new Pen(Ui.Err, 1) { DashStyle = DashStyles.Dash }, c, dead * rad, dead * rad);
-        if (gate != null && gate.Any(g => g > 0))
+        void Outline(double[] o, Brush? fill, Pen line)
         {
-            var fig = new PathFigure { IsClosed = true, IsFilled = true };
-            for (int i = 0; i < gate.Length; i++)
+            var fig = new PathFigure { IsClosed = true, IsFilled = fill != null };
+            for (int i = 0; i < o.Length; i++)
             {
-                double a = (i + .5) / gate.Length * 2 * Math.PI, g = Math.Min(1.1, gate[i]);
+                double a = (i + .5) / o.Length * 2 * Math.PI, g = Math.Min(1.1, o[i]);
                 var pt = new Point(c.X + Math.Cos(a) * g * rad, c.Y - Math.Sin(a) * g * rad);
                 if (i == 0) fig.StartPoint = pt; else fig.Segments.Add(new LineSegment(pt, true));
             }
             var geo = new PathGeometry(); geo.Figures.Add(fig);
-            dc.DrawGeometry(new SolidColorBrush(Color.FromArgb(50, 61, 214, 198)), new Pen(Ui.Accent, 1.5), geo);
+            dc.DrawGeometry(fill, line, geo);
         }
+        if (gate != null && gate.Any(g => g > 0)) Outline(gate, new SolidColorBrush(Color.FromArgb(50, 61, 214, 198)), new Pen(Ui.Accent, 1.5));
+        if (reference != null) Outline(reference, null, new Pen(Ui.Raw, 1.5) { DashStyle = DashStyles.Dash });
+        if (marks != null)
+            for (int i = 0; i < marks.Length; i++)
+            {
+                double a = i * 2 * Math.PI / marks.Length; var pt = new Point(c.X + Math.Cos(a) * .88 * rad, c.Y - Math.Sin(a) * .88 * rad);
+                dc.DrawEllipse(marks[i] ? Ui.Accent : null, new Pen(marks[i] ? Ui.Accent : Ui.Muted, 2), pt, 9, 9);
+            }
+        if (cloud != null) { DrawCloud(dc, c, rad, tf, dpi); if (marks == null) return; }
         Point P(Vec v) => new(c.X + Math.Clamp(v.X, -1.1, 1.1) * rad, c.Y - Math.Clamp(v.Y, -1.1, 1.1) * rad);
         dc.DrawEllipse(null, new Pen(Ui.Raw, 1.5), P(raw), 6, 6);
         if (showOut) dc.DrawEllipse(Ui.Accent, null, P(output), 4.5, 4.5);

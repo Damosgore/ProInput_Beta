@@ -7,12 +7,14 @@ public static class AppPaths
     public const string DataFolderName = "RLInputLab";
     /// <summary>Single-instance mutex. Same name as in earlier versions so an old and a new copy can never run together during an update.</summary>
     public const string SingleInstanceName = "RLInputLab.SingleInstance";
-    public const string Version = "0.12.8";
+    public const string Version = "0.13.0";
     public static string Root { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataFolderName);
     public static string Profiles => Path.Combine(Root, "profiles");
     public static string Logs => Path.Combine(Root, "logs");
     public static string Reports => Path.Combine(Root, "reports");
     public static string CurrentFile => Path.Combine(Root, "current.json");
+    /// <summary>Named stick calibrations, one per pad, apart from the profiles.</summary>
+    public static string CalibrationsFile => Path.Combine(Root, "calibrations.json");
     public static string SettingsFile => Path.Combine(Root, "settings.json");
     public static string HidHideOwnedFile => Path.Combine(Root, "hidhide-owned.json");
     public static string JournalFile => Path.Combine(Root, "session-journal.json");

@@ -46,6 +46,7 @@ public static class Engine
     {
         if (s.Bypass) return raw;
         double x = s.CalX.Apply(raw.X), y = s.CalY.Apply(raw.Y);
+        if (s.Asym != null || s.Rim != null) { var even = StickShape.Correct(x, y, s.Asym, s.Rim); x = even.X; y = even.Y; }      // before everything else: the settings then act on an even stick
         double r = Math.Sqrt(x * x + y * y), m = Math.Max(Math.Abs(x), Math.Abs(y));
         if (r > 1 && s.Gate == Outer.Circle) { m /= r; x /= r; y /= r; r = 1; }
         if (s.Shape == Inner.Axial)
@@ -62,8 +63,9 @@ public static class Engine
             // mh is the largest component of the unit direction (0.707..1): a square of half-size 1 reaches 1/mh along that ray.
             if (m == 0) return default;
             double mh = m / r, dz = s.Shape == Inner.Square ? s.Dead / mh : s.Dead;
-            double inEdge = s.Gate == Outer.Native ? 1 / mh : 1;          // native pads reach the square, circle / square gates assume a circular range
-            double outEdge = s.Gate == Outer.Circle ? 1 : 1 / mh;         // the square gate stretches that circle onto the square
+            bool round = s.Gate == Outer.Native && s.Rim is { On: true };      // a native pad whose rim was made circular
+            double inEdge = s.Gate == Outer.Native && !round ? 1 / mh : 1;          // native pads reach the square, circle / square gates assume a circular range
+            double outEdge = s.Gate == Outer.Circle || round ? 1 : 1 / mh;         // the square gate stretches that circle onto the square
             if (r <= dz) return default;
             double u = Math.Clamp((r - dz) / Math.Max(inEdge * (1 - s.OuterDead) - dz, 1e-6), 0, 1);
             if (s.Gate is Outer.SquircleSquare or Outer.EllipticalSquare)
@@ -96,7 +98,7 @@ public static class Engine
     /// <summary>Transfer curve of a stick along one axis (input 0..1 → output 0..1), exactly as the pipeline computes it. Used by the graphs.</summary>
     public static double[] CurveSamples(Stick stick, int count)
     {
-        var res = new double[count]; var st = stick with { X = null, Y = null };      // one instance: a custom curve builds its table once
+        var res = new double[count]; var st = stick.WithoutCalibration();      // one instance: a custom curve builds its table once
         for (int i = 0; i < count; i++) res[i] = Math.Abs(Apply(new Vec(i / (double)(count - 1), 0), st).X);
         return res;
     }

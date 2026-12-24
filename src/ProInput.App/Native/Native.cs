@@ -25,6 +25,7 @@ internal static class SDL
     [DllImport(D, CallingConvention = CallingConvention.Cdecl)] public static extern short SDL_GetGamepadAxis(IntPtr p, int axis);
     [DllImport(D, CallingConvention = CallingConvention.Cdecl)][return: MarshalAs(UnmanagedType.I1)] public static extern bool SDL_GetGamepadButton(IntPtr p, int button);
     [DllImport(D, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr SDL_GetGamepadJoystick(IntPtr p);
+    [DllImport(D, CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr SDL_GetGamepadSerial(IntPtr p);
     [DllImport(D, CallingConvention = CallingConvention.Cdecl)][return: MarshalAs(UnmanagedType.I1)] public static extern bool SDL_RumbleJoystick(IntPtr joystick, ushort low, ushort high, uint durationMs);
     [DllImport(D, CallingConvention = CallingConvention.Cdecl)] public static extern int SDL_GetNumGamepadTouchpads(IntPtr p);
     /// <summary>x and y are 0..1 across the touchpad; <paramref name="down"/> is an SDL bool (one byte).</summary>

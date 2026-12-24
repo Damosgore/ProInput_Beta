@@ -17,6 +17,7 @@ internal sealed class HomePage : Grid
     readonly TextBlock headline = Ui.Label("", 18, true), srcText = Ui.Label("", 13), engText = Ui.Label("", 13), verText = Ui.Label("", 13), profText = Ui.Label("", 13),
         resText = Ui.Label("", 13), rateText = Ui.Label("", 13), shapeText = Ui.Label("", 13), hhText = Ui.Label("", 13), noteText = Ui.Label("", 12, false, Ui.Warn);
     Button mainBtn = null!, diagBtn = null!;
+    readonly ComboBox calBox = Ui.Combo(); int seenCal = -1; bool fillingCal;
 
     public HomePage(Session s, Action<string> showToast, Func<Task> toggleAction, Action<string> navigateTo, Action openAssistant)
     {
@@ -60,6 +61,13 @@ internal sealed class HomePage : Grid
             System.Windows.Automation.AutomationProperties.SetName(c, Loc.T(titleKey)); return c;
         }
         cards.Children.Add(Card("dash.source", srcText)); cards.Children.Add(Card("dash.engine", engText, verText));
+        calBox.MinWidth = 190; calBox.Margin = new Thickness(0, 4, 8, 4); System.Windows.Automation.AutomationProperties.SetName(calBox, Loc.T("cal.choose.home"));
+        calBox.SelectionChanged += (_, _) =>
+        {
+            if (fillingCal || calBox.SelectedIndex < 0) return;
+            if (session.ChooseCalibration(calBox.SelectedIndex == 0 ? null : (string)calBox.Items[calBox.SelectedIndex]) is { } err) Ui.Error(Loc.T("cal.saveerror", err));
+        };
+        cards.Children.Add(Card("cal.choose.home", Ui.Row(calBox, Ui.Btn(Loc.T("cal.open"), (_, _) => navigate("calibration")))));
         cards.Children.Add(Card("dash.profile", profText, resText)); cards.Children.Add(Card("dash.rates", rateText, shapeText));
         cards.Children.Add(Card("dash.hidhide", hhText));
         var top = Ui.Stack(Ui.Title("dash.title"), new Border { Height = 8 }, headline, noteText, new Border { Height = 8 }, Ui.Row(mainBtn, diagBtn, Ui.Btn(Loc.T("home.showsetup"), (_, _) => { forceSetup = true; Refresh(); }), Ui.Btn(Loc.T("wiz.open"), (_, _) => openWizard())), new Border { Height = 12 }, cards);
@@ -72,9 +80,21 @@ internal sealed class HomePage : Grid
     {
         if (dashView.Visibility != System.Windows.Visibility.Visible) return;
         var cur = session.Bridge.Current; var p = session.Bridge.Settings; var v = session.LastVerdict;
+        if (seenCal != session.CalRevision && !calBox.IsDropDownOpen)
+        {
+            seenCal = session.CalRevision; var book = session.Calibrations; var name = session.ActiveCalibration.Entry?.Name;
+            fillingCal = true;
+            try
+            {
+                calBox.Items.Clear(); calBox.Items.Add(Loc.T("cal.none")); foreach (var e in book.Entries) calBox.Items.Add(e.Name);
+                calBox.SelectedIndex = 1 + book.Entries.FindIndex(e => e.Name == name);
+            }
+            finally { fillingCal = false; }
+        }
         // source
         string backend = cur == null ? "" : cur.Path.StartsWith("XInput#", StringComparison.OrdinalIgnoreCase) ? "XInput" : "SDL / HID";
         srcText.Text = cur == null ? "• " + Loc.T("pad.none") : $"{(s.Connected ? "✔" : "✖")} {cur}\n{Loc.T("dash.backend", backend)} · {Loc.T(s.Connected ? "dash.connected" : "dash.disconnected")}";
+        if (session.ActiveCalibration is { Entry: { } ce } pick) srcText.Text += "\n" + Loc.T(pick.Reason == CalReason.LastUsed && session.Calibrations.Entries.Count > 1 ? "dash.calibration.last" : "dash.calibration", ce.Name);
         srcText.Foreground = cur == null ? Ui.Muted : s.Connected ? Ui.Text : Ui.Err;
         // engine and virtual output
         bool submitting = p.OutputHz == 0 || s.Submits > 0;

@@ -23,8 +23,11 @@ public record Stick(
     double Dead = 0, double Anti = 0, double OuterDead = 0,
     double GainX = 1, double GainY = 1, int Bits = 0,
     AxisCal? X = null, AxisCal? Y = null, double Curve = 1,
-    CurveKind CurveType = CurveKind.Power, double SineAmount = 1, CurvePoints? CurvePoints = null, double CurveSmooth = .5)
+    CurveKind CurveType = CurveKind.Power, double SineAmount = 1, CurvePoints? CurvePoints = null, double CurveSmooth = .5,
+    StickAsym? Asym = null, StickRim? Rim = null)
 {
+    /// <summary>The settings alone, without what was measured on one physical pad (centre, range, asymmetry): for graphs and comparisons.</summary>
+    public Stick WithoutCalibration() => this with { X = null, Y = null, Asym = null, Rim = null };
     /// <summary>True when the response stage changes anything.</summary>
     [JsonIgnore] public bool HasCurve => CurveType != CurveKind.Power || Curve != 1;
     public double ApplyCurve(double t) => ResponseCurve.Eval(this, CurveType, Curve, SineAmount, CurvePoints, CurveSmooth, t);
@@ -37,7 +40,7 @@ public record Stick(
         && (Bits == 0 || Bits is >= 6 and <= 16) && double.IsFinite(Curve) && Curve >= .4 && Curve <= 3
         && Enum.IsDefined(CurveType) && double.IsFinite(SineAmount) && SineAmount >= -1 && SineAmount <= 1
         && double.IsFinite(CurveSmooth) && CurveSmooth >= 0 && CurveSmooth <= 1 && (CurvePoints?.Valid ?? true)
-        && CalX.Valid && CalY.Valid;
+        && CalX.Valid && CalY.Valid && (Asym?.Valid ?? true) && (Rim?.Valid ?? true);
 }
 
 public record TriggerSettings(double Dead = 0, double Max = 1, double Curve = 1,
@@ -102,9 +105,11 @@ public static class ProfileRules
     /// at that resolution the steps are already finer than what the pad reports, so native behaves the same.</summary>
     public const int MaxOfferedBits = 12;
     public static Stick WithOfferedBits(Stick s) => s.Bits > MaxOfferedBits ? s with { Bits = 0 } : s;
+    /// <summary>Calibrations are kept apart from the profiles now (see CalibrationBook): one found in a file belongs to the pad it was measured on, maybe a friend's.</summary>
+    static Stick Clean(Stick s) { s = WithOfferedBits(s); return s.X == null && s.Y == null && s.Asym == null && s.Rim == null ? s : s.WithoutCalibration(); }
     public static Profile Upgrade(Profile p)
     {
-        var l = WithOfferedBits(p.Left); var r = WithOfferedBits(p.Right);
+        var l = Clean(p.Left); var r = Clean(p.Right);
         return ReferenceEquals(l, p.Left) && ReferenceEquals(r, p.Right) ? p : p with { Left = l, Right = r };
     }
     public static ProfileFile? Upgrade(ProfileFile? f) => f?.Settings == null ? f : f with { Settings = Upgrade(f.Settings) };

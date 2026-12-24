@@ -54,6 +54,7 @@ internal sealed partial class Bridge
         Current = devices.FirstOrDefault(d => d.Id == id);
         error = ""; state = ctrl != null ? BridgeState.Active : BridgeState.Preview;
         Log.Info($"Source opened: {Current}");
+        if (Current != null) try { SourceOpened?.Invoke(Current, SDL.Str(SDL.SDL_GetGamepadSerial(pad))); } catch (Exception e) { Log.Handled("Choosing the pad's calibration", e); }
         return true;
     });
 
@@ -83,6 +84,9 @@ internal sealed partial class Bridge
     });
 
     void ClosePad() { if (pad != IntPtr.Zero) { StopRumble(); lock (sdlGate) { pumpPad = IntPtr.Zero; SDL.SDL_CloseGamepad(pad); pad = IntPtr.Zero; joystick = IntPtr.Zero; } } }
+
+    /// <summary>All stick positions, for the turns of the guided calibration.</summary>
+    public readonly StickTap Tap = new();
 
     static State FromXInput(in XInputNative.XState x)
     {

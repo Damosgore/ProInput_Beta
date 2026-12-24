@@ -13,7 +13,7 @@ internal sealed class StickEditor : StackPanel
     readonly StackPanel body = new();
     readonly List<UIElement> advancedOnly = [];
     int bits, inner, outer;                  // current values (a loaded profile may hold a depth that has no chip; it is kept until the user picks another)
-    AxisCal? calX, calY; bool loading;
+    AxisCal? calX, calY; StickAsym? asym; bool loading;      // measured on the calibration page, carried through unchanged
     public event Action? Changed;
     /// <summary>Travel shapes offered as chips, in display order. Native has no chip: it is the "Native" shape preset, and no chip is lit while it is in force.</summary>
     static readonly Outer[] GateChips = [Outer.Circle, Outer.Square, Outer.SquircleSquare];
@@ -97,7 +97,7 @@ internal sealed class StickEditor : StackPanel
 
     public Stick Value => new(bypass.IsChecked == true, (Inner)inner, (Outer)outer, dead.Value, anti.Value, outerDead.Value,
         gainX.Value, gainY.Value, bits, calX, calY, curveEd.Power,
-        curveEd.Kind, curveEd.Sine, curveEd.Points, curveEd.Smooth);
+        curveEd.Kind, curveEd.Sine, curveEd.Points, curveEd.Smooth, asym);
 
     public void Set(Stick s)
     {
@@ -110,7 +110,7 @@ internal sealed class StickEditor : StackPanel
             dead.SetSilently(s.Dead); anti.SetSilently(s.Anti); outerDead.SetSilently(s.OuterDead);
             gainX.SetSilently(s.GainX); gainY.SetSilently(s.GainY);
             curveEd.Load(s.CurveType, s.Curve, s.SineAmount, s.CurvePoints, s.CurveSmooth);
-            calX = s.X; calY = s.Y;
+            calX = s.X; calY = s.Y; asym = s.Asym;
         }
         finally { loading = false; }
         UpdateGraph();
@@ -184,8 +184,8 @@ internal sealed class TuningPage : Grid
             Ui.Card(Ui.Stack(Ui.H2("tune.triggers"), linkTriggers, trig)), rates);
         Children.Add(Ui.Scroll(page));
 
-        left.Changed += () => { if (link.IsChecked == true) { loading = true; right.Set(left.Value with { X = right.Value.X, Y = right.Value.Y }); loading = false; } Push(); };
-        right.Changed += () => { if (link.IsChecked == true) { loading = true; left.Set(right.Value with { X = left.Value.X, Y = left.Value.Y }); loading = false; } Push(); };
+        left.Changed += () => { if (link.IsChecked == true) { loading = true; right.Set(left.Value with { X = right.Value.X, Y = right.Value.Y, Asym = right.Value.Asym }); loading = false; } Push(); };
+        right.Changed += () => { if (link.IsChecked == true) { loading = true; left.Set(right.Value with { X = left.Value.X, Y = left.Value.Y, Asym = left.Value.Asym }); loading = false; } Push(); };
         lt.Changed += () => { if (linkTriggers.IsChecked == true) { loading = true; rt.Set(lt.Value); loading = false; } Push(); };
         rt.Changed += () => { if (linkTriggers.IsChecked == true) { loading = true; lt.Set(rt.Value); loading = false; } Push(); };
         rates.Changed += Push;

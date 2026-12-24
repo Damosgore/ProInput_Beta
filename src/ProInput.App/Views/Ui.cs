@@ -73,6 +73,21 @@ internal static class Ui
 
     public static void Info(string text, string? titleKey = null) => MessageBox.Show(text, Loc.T(titleKey ?? "msg.info"), MessageBoxButton.OK, MessageBoxImage.Information);
     public static void Error(string text) => MessageBox.Show(text, Loc.T("msg.error"), MessageBoxButton.OK, MessageBoxImage.Error);
+    /// <summary>Asks for a short text; null when cancelled or left empty.</summary>
+    public static string? Ask(string text, string initial, string okKey = "btn.save")
+    {
+        var box = new TextBox { Text = initial, MaxLength = 60, Margin = new Thickness(0, 10, 0, 12), Padding = new Thickness(6), Background = Panel2, Foreground = Text, CaretBrush = Text };
+        System.Windows.Automation.AutomationProperties.SetName(box, text);
+        var w = new Window { Title = "ProInput", Width = 440, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Background = Bg, Foreground = Text };
+        if (Application.Current?.MainWindow is { IsVisible: true } owner) { w.Owner = owner; w.WindowStartupLocation = WindowStartupLocation.CenterOwner; } else w.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        var ok = Btn(Loc.T(okKey), (_, _) => { if (!string.IsNullOrWhiteSpace(box.Text)) w.DialogResult = true; else box.Focus(); }, true); ok.IsDefault = true;
+        var cancel = Btn(Loc.T("wiz.cancel"), (_, _) => w.DialogResult = false); cancel.IsCancel = true;
+        var row = Row(ok, cancel); row.HorizontalAlignment = HorizontalAlignment.Right;
+        var content = Stack(Label(text, 13), box, row); content.Margin = new Thickness(16); w.Content = content;
+        w.Loaded += (_, _) => { box.Focus(); box.SelectAll(); };
+        return w.ShowDialog() == true ? box.Text.Trim() : null;
+    }
+
     public static bool Confirm(string text) => MessageBox.Show(text, Loc.T("msg.warning"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 }
 

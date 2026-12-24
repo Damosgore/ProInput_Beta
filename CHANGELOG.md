@@ -1,4 +1,22 @@
-# ProInput 0.12.8 — Journal des versions / Changelog
+# ProInput 0.13.0 — Journal des versions / Changelog
+
+## Nouvelle calibration des sticks / New stick calibration (0.13.0)
+
+**FR**
+- **Centre plus précis** : un stick ne revient jamais exactement au même point. La calibration guidée le fait revenir depuis 8 directions et prend la moyenne. L'étape peut être passée.
+- **3 tours au lieu d'une durée** : la mesure du contour attend 3 tours complets de chaque stick, ensemble ou l'un après l'autre. Un aller-retour ne compte pas, et un tour de plus est demandé si une direction manque.
+- **Trois corrections indépendantes** : corriger le centre (sans zone morte ajoutée), rendre le contour extérieur parfaitement circulaire (utile en mode Raw), appliquer la zone morte recommandée.
+- **Calibrations nommées, une par manette** : elles ne sont plus dans les profils et s'appliquent quel que soit le profil. ProInput reprend celle de la manette branchée. Choix possible sur les pages Accueil et Calibration. Les calibrations déjà enregistrées dans vos profils sont reprises au premier lancement.
+- **Asymétrie (expérimental)** : avec un joint torique d'environ 1 mm autour de la tige, ProInput mesure la déformation du cercle à mi-course et peut la corriger.
+- Rapport de diagnostic : calibration en cours.
+
+**EN**
+- **More precise centre**: a stick never comes back to exactly the same point. The guided calibration brings it back from 8 directions and takes the average. The step can be skipped.
+- **3 turns instead of a timer**: measuring the outline waits for 3 full turns of each stick, together or one after the other. Going back and forth does not count, and one more turn is asked when a direction is missing.
+- **Three independent corrections**: correct the centre (no dead zone added), make the outer outline perfectly circular (useful in raw mode), apply the recommended dead zone.
+- **Named calibrations, one per controller**: they are no longer stored in the profiles and apply whatever the profile. ProInput takes the one of the connected controller. It can be chosen on the Home and Calibration pages. Calibrations already stored in your profiles are taken over at the first start.
+- **Asymmetry (experimental)**: with an O-ring of about 1 mm around the stem, ProInput measures how far the circle is deformed at mid travel and can correct it.
+- Diagnostic report: calibration in use.
 
 ## Manettes virtuelles PlayStation qui restaient / Virtual PlayStation pads left behind (0.12.8)
 

@@ -121,16 +121,26 @@ public sealed class ProfileStore(string directory)
         return p;
     }
 
-    static ProfileFile? ReadFile(string path)
+    /// <summary>A profile file exactly as written, with the calibration earlier versions stored in it (null when unreadable). Only for taking those calibrations over.</summary>
+    public static ProfileFile? ReadUnstripped(string path)
+    {
+        try { return File.Exists(path) && ReadFile(path, false) is { Settings.Valid: true } f ? f : null; }
+        catch (Exception e) { Log.Handled("Looking for a calibration in " + Path.GetFileName(path), e); return null; }
+    }
+
+    public IEnumerable<ProfileFile> ListUnstripped() => !System.IO.Directory.Exists(Directory) ? []
+        : System.IO.Directory.EnumerateFiles(Directory, "*.rlprofile.json").Order(StringComparer.OrdinalIgnoreCase).Select(ReadUnstripped).OfType<ProfileFile>().ToList();
+
+    static ProfileFile? ReadFile(string path, bool upgrade = true)
     {
         var text = File.ReadAllText(path);
         using var doc = JsonDocument.Parse(text, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
         if (doc.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Not a profile");
         bool isV2 = doc.RootElement.EnumerateObject().Any(p => p.Name.Equals("Settings", StringComparison.OrdinalIgnoreCase));
-        if (isV2) return ProfileRules.Upgrade(Json.Deserialize<ProfileFile>(text));
+        if (isV2) { var f = Json.Deserialize<ProfileFile>(text); return upgrade ? ProfileRules.Upgrade(f) : f; }
         var legacy = Json.Deserialize<Profile>(text) ?? throw new InvalidDataException("Not a profile");
         var name = Path.GetFileName(path).Replace(".rlprofile.json", "").Replace(".json", "");
-        return new ProfileFile(Sanitize(name).Length > 0 ? Sanitize(name) : "Imported", ProfileRules.Upgrade(legacy));
+        return new ProfileFile(Sanitize(name).Length > 0 ? Sanitize(name) : "Imported", upgrade ? ProfileRules.Upgrade(legacy) : legacy);
     }
 }
 

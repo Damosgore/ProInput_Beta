@@ -37,6 +37,7 @@ internal sealed partial class Session : IDisposable
         Bridge = new Bridge(s.SourceMode) { DriverBoost = s.DriverBoost, InputPriority = s.InputPriority, PerfModeLevel = s.PerfMode, ButtonsImmediate = s.ButtonsImmediate, VirtualPad = VirtualPads.Parse(s.VirtualPad), Extras = s.Extras, PreferredCore = s.PreferredCore, SdlPumpThread = s.SdlPumpThread };
         Bridge.Faulted += OnBridgeFaulted;
         RefreshComponents();
+        LoadCalibrations();      // before the working profile: the first time, it reads what earlier versions stored in it
         if (ProfileStore.LoadCurrent(AppPaths.CurrentFile) is { } cur)
         {   // restart exactly as the app was closed; "modified" is measured against the saved profile of that name when it can be found
             tracker.Restore(cur.Profile, cur.Name, cur.Dirty, ResolveSaved(cur.Name));

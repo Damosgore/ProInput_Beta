@@ -114,8 +114,8 @@ Test("save / list / load / delete", () =>
     var p = Profile.Default.WithBits(8) with { OutputHz = 250, Left = new Stick(Dead: .1, X: new AxisCal(-.95, .02, .97)) };
     store.Save("Mon profil: test/1", p);
     var list = store.List(); True(list.Count == 1 && list[0].Name == "Mon profil_ test_1", "name=" + list.FirstOrDefault()?.Name);
-    var loaded = store.Load("Mon profil: test/1")!; True(loaded.Settings == p || loaded.Settings.Left == p.Left, "round trip");
-    True(loaded.Settings.Left.CalX.Center == .02 && loaded.Settings.OutputHz == 250 && loaded.Settings.Right.Bits == 8);
+    var loaded = store.Load("Mon profil: test/1")!; True(loaded.Settings == p with { Left = p.Left.WithoutCalibration() }, "round trip, without the calibration (kept apart, see CalibrationBook)");
+    True(loaded.Settings.Left.X == null && loaded.Settings.OutputHz == 250 && loaded.Settings.Right.Bits == 8);
     True(store.Delete("Mon profil: test/1") && store.List().Count == 0);
 });
 Test("invalid settings are refused on save", () =>
@@ -297,7 +297,7 @@ Test("probe json parsing", () =>
 Console.WriteLine("Calibration");
 Test("measures an offset centre and full range", () =>
 {
-    var cal = new CalibrationSession { CenterSeconds = 1, RangeSeconds = 2 };
+    var cal = new CalibrationSession { CenterSeconds = 1 };
     var rnd = new Random(1); cal.Start(0);
     double t = 0;
     for (; t < 1; t += .001) cal.Feed(t, new(.05 + (rnd.NextDouble() - .5) * .02, -.03), new(0, 0));
@@ -314,15 +314,17 @@ Test("measures an offset centre and full range", () =>
 });
 Test("moving stick at rest is flagged unstable and not applied", () =>
 {
-    var cal = new CalibrationSession { CenterSeconds = 1, RangeSeconds = 1 }; cal.Start(0);
+    var cal = new CalibrationSession { CenterSeconds = 1 }; cal.Start(0);
     for (double t = 0; t < 3; t += .001) cal.Feed(t, new(t < 1 ? Math.Sin(t * 30) * .3 : 0, 0), new(0, 0));
+    True(cal.Phase == CalPhase.Range, "waits for the turns, whatever the time"); cal.SkipLaps();
     True(cal.Phase == CalPhase.Done && !cal.Left!.CenterStable);
     True(CalibrationSession.Apply(Profile.Default, cal.Left, cal.Right, true).Left == Profile.Default.Left);
 });
 Test("partial travel only corrects the centre", () =>
 {
-    var cal = new CalibrationSession { CenterSeconds = 1, RangeSeconds = 1 }; cal.Start(0);
+    var cal = new CalibrationSession { CenterSeconds = 1 }; cal.Start(0);
     for (double t = 0; t < 3; t += .001) cal.Feed(t, new(.04, 0), new(0, 0));
+    cal.SkipLaps();
     var p = CalibrationSession.Apply(Profile.Default, cal.Left, cal.Right, false);
     True(p.Left.CalX.Center == .04 && p.Left.CalX.Min == -1 && p.Left.CalX.Max == 1 && p.Valid);
 });
@@ -1067,6 +1069,237 @@ Test("other applications allowed to see the real pad", () =>
     True(o.Count == 2 && o[0].EndsWith("steam.exe") && o[1].EndsWith("RocketLeague.exe"), "ProInput and HidHide tools are not reported");
     True(HidHideModel.AppNames(o) == "steam.exe, RocketLeague.exe", "short names");
 });
+Console.WriteLine("Asymmetry");
+// a simulated stick turned against a ring: true shape, hand noise, 8-bit steps, a UI-rate sampler (30 Hz) and moments where the ring is not touched
+static RingCapture Turn(Func<double, double> radius, double lapSeconds = 4.5, double noise = .003, double loose = 0, int bits = 0, int seed = 1, double maxSeconds = 120)
+{
+    var c = new RingCapture(); c.Start(); var rnd = new Random(seed);
+    for (int i = 1; i <= 15; i++) c.Feed(new(radius(0) * i / 16, 0));      // on the way out to the ring
+    for (double t = 0; t < maxSeconds && c.Running; t += .033)
+    {
+        double a = t / lapSeconds * 2 * Math.PI, r = radius(a) + (rnd.NextDouble() - .5) * 2 * noise;
+        if (rnd.NextDouble() < loose) r *= .8 + .15 * rnd.NextDouble();
+        c.Feed(new(Engine.Quant(r * Math.Cos(a), bits), Engine.Quant(r * Math.Sin(a), bits)));
+    }
+    return c;
+}
+var skew = new StickAsym(.78, .012, -.02, .025, .01, 0, .006, -.008, 0);
+Test("a round trace has no asymmetry", () =>
+{
+    var c = Turn(_ => .78); var r = c.Result(); True(!c.Running && c.Progress == 1, "ends by itself after its laps");
+    True(r.Verdict == AsymVerdict.Ok && r.Asymmetry < .006 && r.Negligible && Near(r.Fit.R, .78, .004), $"{r.Verdict} {r.Asymmetry} {r.Fit.R}");
+});
+Test("finds a known deformation, also with 8-bit steps and moments off the ring", () =>
+{
+    foreach (var (bits, loose) in new[] { (0, 0.0), (8, 0.0), (0, .12), (8, .12) })
+    {
+        var r = Turn(a => .78 * skew.FactorAt(a), bits: bits, loose: loose).Result();
+        True(r.Usable && !r.Negligible, $"bits {bits} loose {loose}: {r.Verdict} repeat {r.Repeat}");
+        for (int d = 0; d < 360; d += 5) { double e = Math.Abs(r.Fit.R * r.Fit.FactorAt(d * Math.PI / 180) - .78 * skew.FactorAt(d * Math.PI / 180)); True(e < .011, $"bits {bits} loose {loose} at {d}°: {e}"); }
+    }
+});
+Test("measuring again through the correction shows what is left", () =>
+{
+    var first = Turn(a => .78 * skew.FactorAt(a)).Result(); var again = Turn(a => .78 * skew.FactorAt(a), seed: 7);
+    True(first.Asymmetry > .06 && again.Result(first.Fit).Asymmetry < .01, $"{first.Asymmetry} -> {again.Result(first.Fit).Asymmetry}");
+    True(Near(again.Result(first.Fit with { On = false }).Asymmetry, first.Asymmetry, .01), "switched off: the raw asymmetry");
+});
+Test("the correction makes the ring round, keeps the direction, the centre and the rim, and never goes backwards", () =>
+{
+    True(skew.Valid && skew.Correct(0, 0) == new Vec(0, 0) && skew.Correct(1, 0) == new Vec(1, 0) && skew.Correct(.9, .9) == new Vec(.9, .9), "centre and rim untouched");
+    for (int d = 0; d < 360; d += 3)
+    {
+        double a = d * Math.PI / 180, cx = Math.Cos(a), cy = Math.Sin(a), rho = .78 * skew.FactorAt(a), last = 0;
+        var o = skew.Correct(rho * cx, rho * cy); True(Near(Math.Sqrt(o.X * o.X + o.Y * o.Y), .78, 1e-9), "ring radius at " + d);
+        for (double r = .002; r <= 1.2; r += .002)
+        {
+            var v = skew.Correct(r * cx, r * cy); double m = Math.Sqrt(v.X * v.X + v.Y * v.Y);
+            True(m > last && m - last < .004, $"steady at {d}° r {r}: {last} -> {m}"); last = m;
+            True(Math.Abs(v.X * cy - v.Y * cx) < 1e-9, "same direction");
+        }
+    }
+});
+Test("the engine applies it after centre and range, before the settings", () =>
+{
+    var x = new AxisCal(-.95, .02, .96); var y = new AxisCal(-.97, -.01, .94); var s = new Stick(X: x, Y: y, Asym: skew);
+    var c = new Vec(x.Apply(.5), y.Apply(-.4)); True(Engine.Apply(new(.5, -.4), s) == skew.Correct(c.X, c.Y), "same as the correction of the calibrated position");
+    True(Engine.Apply(new(.5, -.4), s with { Asym = skew with { On = false } }) == c, "switched off");
+    True(Engine.Apply(new(1, 0), s).X == 1 && Engine.Apply(new(.02, -.01), s) == default, "full tilt and rest");
+    True(s.WithoutCalibration() == new Stick(), "graphs and reset leave it out");
+});
+Test("unusable rings are refused", () =>
+{
+    True(Turn(_ => 1).Result().Verdict == AsymVerdict.Clipped, "saturated"); True(Turn(_ => .95).Result().Verdict == AsymVerdict.TooThin, "too thin");
+    True(Turn(_ => .3).Result().Verdict == AsymVerdict.TooThick, "too thick");
+    var shaky = Turn(_ => .75, noise: .09).Result(); True(shaky.Verdict == AsymVerdict.Uneven && !shaky.Usable, $"shaky hand: {shaky.Verdict} {shaky.Repeat}");
+    True(!(skew with { R = .1 }).Valid && !(skew with { A2 = double.NaN }).Valid && !new Stick(Asym: skew with { A2 = .5 }).Valid, "a damaged file is refused");
+});
+Test("hesitating on the spot is not a lap", () =>
+{
+    var c = new RingCapture(); c.Start();
+    for (int i = 0; i < 5000; i++) { double a = 1 + Math.Sin(i * .1) * .5; c.Feed(new(.78 * Math.Cos(a), .78 * Math.Sin(a))); }
+    True(c.Running && c.Progress < .06, "progress " + c.Progress);
+});
+Test("saved in the profile, read by the same and by older files", () =>
+{
+    var p = Profile.Default with { Left = new Stick(X: new(-.98, .01, .97), Asym: skew) }; var json = Json.Serialize(p);
+    var back = Json.Deserialize<Profile>(json)!; True(back == p && back.Valid && back.Left.Asym == skew, "round trip, compared by value");
+    True(!json.Contains("Asymmetry") && Json.Deserialize<Profile>("{\"Left\":{},\"Right\":{}}")!.Left.Asym == null, "only the measure is stored; a profile without it loads");
+    True(ShapePresets.With(p.Left, ShapePreset.Square).Asym == skew, "shape presets keep it");
+});
+Console.WriteLine("Calibrations by pad");
+var calA = new PadCal(new(new(-.95, .02, .97), new(-.96, 0, .95), skew), new(new(-.99, -.01, .98), new(-.97, .01, .99)));
+var calB = new PadCal(new(new(-.9, 0, .9), new(-.9, 0, .9)), new());
+var ds1 = new PadKey(0x054C, 0x0CE6, "DualSense", "a0-5a-5f-11-22-33"); var ds2 = ds1 with { Serial = "a0-5a-5f-44-55-66" };
+var vader = new PadKey(0x37D7, 0x2813, "XInput Controller #1"); var vaderDongle = vader with { Pid = 0x2814 }; var xbox = new PadKey(0x045E, 0x028E, "Xbox 360 Controller");
+Test("a pad is recognised by a real serial only, and the serial is never kept", () =>
+{
+    True(ds1.Unique && ds1.Key != ds2.Key && ds1.Key == (ds1 with { Serial = "A05A5F112233", Name = "x" }).Key, "same serial, other writing");
+    foreach (var junk in new[] { null, "", "  ", "000000000000", "0123456789", "123456", "00-00-00-00-00-01", "abc" }) True(!(vader with { Serial = junk }).Unique, "junk serial " + junk);
+    True(vader.Key == "id:37D7:2813" && !ds1.Key.Contains("112233") && !ds1.Key.Contains("a0", StringComparison.Ordinal), ds1.Key);
+    True(PadKey.SerialFromUsbInstance(@"USB\VID_37D7&PID_2813\1EAC8F8E0000") == "1EAC8F8E0000", "a USB serial");
+    True(PadKey.SerialFromUsbInstance(@"USB\VID_054C&PID_05C4\6&2F1B3C&0&3") == null && PadKey.SerialFromUsbInstance(@"HID\VID_1&PID_2\1EAC8F8E0000") == null, "an id made up from the port is not a serial");
+});
+Test("one pad: its calibration is used by itself, whatever happens", () =>
+{
+    True(new CalibrationBook().Resolve(vader) == new CalPick(null, CalReason.None), "nothing saved");
+    var b = new CalibrationBook().Save("Vader 5S", calA, vader);
+    var r = b.Resolve(vader); True(r.Entry!.Cal == calA && r.Reason == CalReason.SameModel, "same model");
+    True(b.Resolve(vaderDongle).Entry?.Name == "Vader 5S" && b.Resolve(vaderDongle).Reason == CalReason.LastUsed, "cable to dongle: another product id, same maker");
+    True(b.Resolve(xbox).Entry?.Name == "Vader 5S", "Xbox mode says nothing about the maker"); True(b.Resolve(null).Entry?.Name == "Vader 5S", "no pad yet");
+});
+Test("several pads: each finds its own", () =>
+{
+    var b = new CalibrationBook().Save("Blanche", calA, ds1).Save("Noire", calB, ds2).Save("Vader", calB, vader);
+    True(b.Resolve(ds1) is { Entry.Name: "Blanche", Reason: CalReason.ThisPad } && b.Resolve(ds2).Entry?.Name == "Noire" && b.Resolve(vader).Entry?.Name == "Vader");
+    var third = ds1 with { Serial = "a0-5a-5f-77-88-99" };
+    True(b.Resolve(third).Reason == CalReason.OtherPad && b.Choose("Noire", ds2).Resolve(third) == new CalPick(null, CalReason.OtherPad), "a pad never seen does not get another one's calibration");
+    var twins = b.Save("Vader 2", calA, vader); True(twins.Resolve(vader).Entry?.Name == "Vader 2" && twins.Choose("Vader", vader).Resolve(vader).Entry?.Name == "Vader", "two identical pads without a serial: the last choice holds");
+});
+Test("choosing none, turning it off, picks of this run", () =>
+{
+    var b = new CalibrationBook().Save("A", calA, vader).Choose(null, vader);
+    True(b.Resolve(vader) == new CalPick(null, CalReason.ChosenNone) && b.Resolve(xbox).Entry?.Name == "A", "none for this pad only");
+    var off = b.Choose("A", vader) with { Auto = false };
+    True(off.Resolve(vader).Reason == CalReason.AutoOff && off.Resolve(vader, new Dictionary<string, string> { [vader.Key] = "a" }).Entry?.Name == "A", "off: only what was picked by hand");
+});
+Test("rename, replace, delete", () =>
+{
+    var b = new CalibrationBook().Save("A", calA, ds1).Save("B", calB, vader); var r = b.Rename("A", " Ma DualSense ");
+    True(r.Resolve(ds1).Entry?.Name == "Ma DualSense" && ReferenceEquals(b.Rename("A", "b"), b) && ReferenceEquals(b.Rename("A", " "), b), "follows the name, refuses a taken or empty one");
+    var s = b.Save("a", calB, ds1); True(s.Entries.Count == 2 && s.Find("A")!.Cal == calB && b.Find("A")!.Cal == calA, "same name: replaced, the previous book is intact (undo)");
+    var d = b.Delete("B"); True(d.Entries.Count == 1 && d.LastUsed == null && d.Resolve(vader).Entry == null && d.Resolve(ds1).Entry?.Name == "A", "delete");
+});
+Test("laid over any profile, and never written into it", () =>
+{
+    var p = Presets.All[0].Profile; var c = calA.ApplyTo(p); True(c.Valid && c.Left.Asym == skew && c.Left.Bits == p.Left.Bits && PadCal.Of(c) == calA && PadCal.Empty.ApplyTo(c) == p, "over and off again");
+    True(ProfileRules.Upgrade(c) == p, "a calibration found in a profile file is left out"); True(ReferenceEquals(ProfileRules.Upgrade(p), p), "a clean profile is not rebuilt");
+});
+Test("first start: calibrations stored in the profiles are taken over once", () =>
+{
+    var last = new PadSignature(0x37D7, 0x2813, "XInput Controller #1"); var plain = Profile.Default;
+    var b = CalibrationBook.FromProfiles([("Ma manette", calA.ApplyTo(plain)), ("P1", calA.ApplyTo(plain.WithBits(8))), ("P2", calB.ApplyTo(plain)), ("P3", plain), ("P2", calA.WithSide(1, new()).ApplyTo(plain))], last);
+    True(b.Entries.Select(e => e.Name).SequenceEqual(["Ma manette", "P2", "P2 2"]) && b.LastUsed == "Ma manette", string.Join(",", b.Entries.Select(e => e.Name)));
+    True(b.Resolve(vader).Entry?.Cal == calA, "the one in use stays in use");
+    True(CalibrationBook.FromProfiles([("Ma manette", plain), ("P2", calB.ApplyTo(plain))], last).Resolve(vader).Entry == null, "a working profile without calibration stays without");
+});
+Test("calibration file: round trip, damaged file set aside, bad entries skipped", () =>
+{
+    var dir = Path.Combine(Path.GetTempPath(), "proinput-cal-" + Guid.NewGuid().ToString("N")); var f = Path.Combine(dir, "calibrations.json");
+    try
+    {
+        True(CalibrationBook.Load(f) == null, "no file: null (first start)");
+        var b = new CalibrationBook { Auto = false }.Save("Vader \"5S\" é", calA, ds1); True(b.SaveTo(f) == null); var back = CalibrationBook.Load(f)!;
+        True(!back.Auto && back.Find("Vader \"5S\" é")!.Cal == calA && (back with { Auto = true }).Resolve(ds1).Reason == CalReason.ThisPad, "round trip");
+        True(!File.ReadAllText(f).Contains("112233"), "no serial on disk");
+        var bad = b with { Entries = [.. b.Entries, new CalibrationEntry("X", new PadCal(new(new(0, 0, 0)), new()))] }; bad.SaveTo(f); True(CalibrationBook.Load(f)!.Entries.Count == 1, "bad entry skipped");
+        File.WriteAllText(f, "{ broken"); True(CalibrationBook.Load(f)!.Entries.Count == 0 && File.Exists(f + ".bad"), "damaged file set aside");
+        var store = new ProfileStore(dir); File.WriteAllText(Path.Combine(dir, "Old.rlprofile.json"), Json.Serialize(new ProfileFile("Old", calB.ApplyTo(Profile.Default))));
+        True(store.Load("Old")!.Settings == Profile.Default && store.ListUnstripped().Single().Settings.Left.X == calB.Left.X, "old profile: loads clean, its calibration still readable for the take-over");
+        True(ProfileStore.ReadUnstripped(Path.Combine(dir, "none.json")) == null);
+    }
+    finally { try { Directory.Delete(dir, true); } catch { } }
+});
+Console.WriteLine("Outer outline");
+// a raw pad turned against its stop during the guided calibration: UI-rate samples, noise, moments where the stick is not at the stop
+static CalibrationSession Guided(Func<double, double> edge, double lap = 1.6, double noise = .002, double loose = 0, double until = 1, int seed = 3)
+{
+    var c = new CalibrationSession(); var rnd = new Random(seed); double now = 0; c.Start(0);
+    double N() => (rnd.NextDouble() - .5) * 2 * noise;
+    while (c.Phase == CalPhase.Center) { now += .033; c.Feed(now, new(N(), N()), new(N(), N())); }
+    double t0 = now;
+    while (c.Phase == CalPhase.Range)
+    {
+        now += .033; if (now - t0 > 60) { c.SkipLaps(); break; }
+        double a = (now - t0) / lap * 2 * Math.PI; a = until < 1 ? a % (2 * Math.PI) * until : a;
+        double r = edge(a); if (rnd.NextDouble() < loose) r *= .7 + .28 * rnd.NextDouble();
+        var v = new Vec(Math.Clamp(r * Math.Cos(a) + N(), -1, 1), Math.Clamp(r * Math.Sin(a) + N(), -1, 1)); c.Feed(now, v, v);
+    }
+    return c;
+}
+static double Rawish(double a) => 1.05 + .06 * Math.Cos(4 * a + Math.PI) + .02 * Math.Cos(2 * a + .4) + .012 * Math.Cos(3 * a);      // diagonals up to ~113 %, uneven
+Test("raw outline: full tilt becomes exactly a circle, also with a clumsy turn", () =>
+{
+    foreach (var (loose, lap) in new[] { (0.0, 1.6), (.15, 1.6), (0.0, 3.3), (0.0, .7) })
+        for (int seed = 1; seed <= 10; seed++)
+        {
+            var c = Guided(Rawish, lap, loose: loose, seed: seed); var m = c.Left!.Rim; True(m is { Error: > .03 }, $"measured, loose {loose} lap {lap}: {m?.Error}");
+            var s = CalibrationSession.Apply(Profile.Default, c.Left, c.Right, false, true).Left; True(s.Valid && s.Rim is { On: true });
+            for (int d = 0; d < 360; d++)
+            {
+                double a = d * Math.PI / 180, e = Rawish(a); var o = Engine.Apply(new(Math.Clamp(e * Math.Cos(a), -1, 1), Math.Clamp(e * Math.Sin(a), -1, 1)), s);
+                double r = Math.Sqrt(o.X * o.X + o.Y * o.Y); True(r <= 1 + 1e-9 && r > .985, $"loose {loose} lap {lap} seed {seed} at {d}°: {r}");
+            }
+        }
+});
+Test("a square outline (each axis clipped apart) also becomes a circle; a circle stays one", () =>
+{
+    static double Square(double a) => Math.Min(1.3, 1 / Math.Max(Math.Abs(Math.Cos(a)), Math.Abs(Math.Sin(a))));
+    var s = CalibrationSession.Apply(Profile.Default, Guided(Square).Left, null, false, true).Left; double worst = 1;
+    for (int d = 0; d < 360; d++) { double a = d * Math.PI / 180; var o = Engine.Apply(new(Square(a) * Math.Cos(a), Square(a) * Math.Sin(a)), s); worst = Math.Min(worst, Math.Sqrt(o.X * o.X + o.Y * o.Y)); }
+    True(worst > .98, "worst " + worst); True(Guided(_ => 1).Left!.Rim!.Error < .006, "round: " + Guided(_ => 1).Left!.Rim!.Error);
+});
+Test("an incomplete turn gives no outline, and off means off", () =>
+{
+    True(Guided(Rawish, until: .8).Left!.Rim == null, "a part of the circle is missing");
+    var c = Guided(Rawish); var off = CalibrationSession.Apply(Profile.Default, c.Left, c.Right, false).Left; True(off.Rim is { On: false }, "kept, but off");
+    True(Engine.Apply(new(.5, .4), off) == Engine.Apply(new(.5, .4), off with { Rim = null }), "no effect while off");
+});
+Test("ring and rim together: both round, continuous, always increasing, direction kept", () =>
+{
+    var rim = new StickRim([.. Enumerable.Range(0, StickRim.Count).Select(i => Rawish(i * 2 * Math.PI / StickRim.Count))]); True(rim.Valid && skew.Valid);
+    for (int d = 0; d < 360; d += 2)
+    {
+        double a = d * Math.PI / 180, cx = Math.Cos(a), cy = Math.Sin(a), rho = .78 * skew.FactorAt(a), last = 0;
+        double Len(double r, StickAsym? ring) { var v = StickShape.Correct(r * cx, r * cy, ring, rim); True(Math.Abs(v.X * cy - v.Y * cx) < 1e-9, "direction"); return Math.Sqrt(v.X * v.X + v.Y * v.Y); }
+        True(Near(Len(rho, skew), .78, 1e-9) && Near(Len(Math.Max(1, rim.At(cx, cy)), skew), 1, 1e-9) && Near(Len(rim.At(cx, cy), null), 1, 1e-9), "ring and rim at " + d);
+        for (double r = .002; r < 1.4; r += .002) { double m = Len(r, skew); True(m >= last - 1e-12 && m - last < .006, $"at {d}° r {r}: {last} -> {m}"); last = m; }
+    }
+    True(StickShape.Correct(0, 0, skew, rim) == default && StickShape.Correct(.3, .2, skew, null) == skew.Correct(.3, .2) && StickShape.Correct(.3, .2, null, null) == new Vec(.3, .2));
+});
+Test("a round inside stays round when the axes are clipped and the diagonals go beyond 100 % (user's G7 Pro 8K in raw mode)", () =>
+{
+    static double Clipped(double a) => Math.Min(1.09, 1 / Math.Max(Math.Abs(Math.Cos(a)), Math.Abs(Math.Sin(a))));
+    var c = Guided(Clipped); var s = CalibrationSession.Apply(Profile.Default, c.Left, null, false, true).Left; True(s.Rim is { On: true, Error: > .03 }, "rim measured");
+    foreach (double ring in new[] { .3, .5, .73, .85 })
+    {
+        double lo = 9, hi = 0;
+        for (int d = 0; d < 360; d += 2) { double a = d * Math.PI / 180; var o = Engine.Apply(new(ring * Math.Cos(a), ring * Math.Sin(a)), s); double m = Math.Sqrt(o.X * o.X + o.Y * o.Y); lo = Math.Min(lo, m); hi = Math.Max(hi, m); }
+        True(hi - lo < .012, $"circle of {ring}: {lo} to {hi}");
+    }
+    for (int d = 0; d < 360; d++) { double a = d * Math.PI / 180; var o = Engine.Apply(new(Math.Clamp(Clipped(a) * Math.Cos(a), -1, 1), Math.Clamp(Clipped(a) * Math.Sin(a), -1, 1)), s); True(Near(Math.Sqrt(o.X * o.X + o.Y * o.Y), 1, .005), "rim at " + d); }
+});
+Test("native gate with a dead zone keeps the corrected circle", () =>
+{
+    var rim = new StickRim([.. Enumerable.Repeat(1.0, StickRim.Count)]); var o = Engine.Apply(new(.7071, .7071), new Stick(Dead: .08, Rim: rim)); True(Near(Math.Sqrt(o.X * o.X + o.Y * o.Y), 1, 1e-6), "diagonal " + o);
+});
+Test("the outline is saved with the calibration and compared by value", () =>
+{
+    var c = Guided(Rawish); var cal = PadCal.Of(CalibrationSession.Apply(Profile.Default, c.Left, c.Right, false, true)); var b = new CalibrationBook().Save("G7", cal, vader);
+    var back = Json.Deserialize<CalibrationBook>(Json.Serialize(b))!; True(back.Find("G7")!.Cal == cal && cal.Left.Rim!.Radii.Length == 72, "round trip");
+    True(back.Find("G7")!.Cal != cal.WithSide(0, cal.Left with { Rim = cal.Left.Rim! with { On = false } }), "on / off differ");
+    True(!new Stick(Rim: new StickRim([1, 2])).Valid && !new Stick(Rim: new StickRim(null!)).Valid, "damaged outline refused"); True(ProfileRules.Upgrade(cal.ApplyTo(Profile.Default)) == Profile.Default, "never in a profile");
+});
 Test("a virtual PlayStation pad is never taken for the real one", () =>
 {
     const string ghost = @"\\?\HID#HIDCLASS#1&74102611&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}";      // as SDL reports it (two user reports)
@@ -1077,6 +1310,152 @@ Test("a virtual PlayStation pad is never taken for the real one", () =>
     True(DeviceRestart.InstanceFromPath("XInput#0") == null && DeviceRestart.InstanceFromPath(@"\\?\HID#A") == null && DeviceRestart.InstanceFromPath(null) == null, "other paths");
     True(DeviceRestart.IsVirtualAncestor(@"ROOT\HIDCLASS\0000") && !DeviceRestart.IsVirtualAncestor(@"ROOT\ACPI_HAL\0000"), "its parent, and only it");
     True(DeviceRestart.IsSoftwareNode(@"HID\HIDCLASS\1&74102611&0&0000") && !DeviceRestart.IsRestartable(@"HID\HIDCLASS\1&74102611&0&0000"), "never hidden, never restarted");
+});
+Console.WriteLine("Return to centre");
+// a stick that stops short of its true centre on the side it comes from, guided back slowly then let go, sampled at UI rate
+static double Release(ReturnCapture c, double now, double deg, Vec rest, Random rnd, double noise = .001, double speed = .6, double settle = .6)
+{
+    double a = deg * Math.PI / 180; Vec n() => new((rnd.NextDouble() - .5) * 2 * noise, (rnd.NextDouble() - .5) * 2 * noise);
+    for (double t = 0; t < speed; t += .033) { double k = 1 - t / speed; var e = n(); c.Feed(now += .033, new(rest.X + k * Math.Cos(a) + e.X, rest.Y + k * Math.Sin(a) + e.Y)); }
+    for (double t = 0; t < settle; t += .033) { var e = n(); c.Feed(now += .033, new(rest.X + e.X, rest.Y + e.Y)); }
+    return now;
+}
+static Vec Sticky(double deg, Vec c, double h) => new(c.X + h * Math.Cos(deg * Math.PI / 180), c.Y + h * Math.Sin(deg * Math.PI / 180));
+Test("finds the true centre of a sticky stick, in any order, slow or fast", () =>
+{
+    foreach (double speed in new[] { .15, .6, 1.5 })
+        for (int seed = 1; seed <= 20; seed++)
+        {
+            var rnd = new Random(seed); var truth = new Vec(.03, -.02); var c = new ReturnCapture(); c.Start(Sticky(200, truth, .02), .001); double now = 0;
+            foreach (int d in Enumerable.Range(0, 8).OrderBy(_ => rnd.Next())) now = Release(c, now, d * 45 + rnd.Next(-15, 16), Sticky(d * 45, truth, .02), rnd, speed: speed);
+            True(c.Complete, $"speed {speed}: {c.Count} directions"); var r = c.Result()!;
+            True(Near(r.Center.X, .03, .002) && Near(r.Center.Y, -.02, .002) && Near(r.Radius, .02, .002) && r.Noise < .003 && r.Plausible, $"{r.Center} {r.Radius} {r.Noise}");
+            True(r.RecommendedDead is >= .025 and <= .03, "dead zone " + r.RecommendedDead);
+        }
+});
+Test("without any dead zone the centre is still moved: the stick rests on zero on average", () =>
+{
+    var rnd = new Random(2); var c = new ReturnCapture(); c.Start(new(-.03, .025), .001); double now = 0;
+    Vec Rest(int d) => new(-.03 + .012 * Math.Cos(d * Math.PI / 4) + (d == 3 ? -.01 : 0), .025 + .008 * Math.Sin(d * Math.PI / 4));      // up and to the left, uneven
+    for (int d = 0; d < 8; d++) now = Release(c, now, d * 45, Rest(d), rnd);
+    now = Release(c, now, 135, Rest(3), rnd); var r = c.Result()!;
+    var cal = new CalibrationSession(); var res = new StickCalResult(new(-1, r.Center.X, 1), new(-1, r.Center.Y, 1), r.Noise, r.RecommendedDead, true, true, []);
+    var st = CalibrationSession.Apply(Profile.Default, res, null, false).Left; True(st.Dead == 0 && st.X!.Center < -.02 && st.Y!.Center > .02, "no dead zone, centre moved");
+    var outs = Enumerable.Range(0, 8).Select(d => Engine.Apply(Rest(d), st)).ToArray();
+    True(Math.Abs(outs.Average(v => v.X)) < .001 && Math.Abs(outs.Average(v => v.Y)) < .001, $"average output {outs.Average(v => v.X)} {outs.Average(v => v.Y)}");
+    True(CenterReturns.Middle([new Vec[] { new(1, 0), new(1, 0), new(1, 0) }, new Vec[] { new(-1, 0) }]).C == new Vec(0, 0), "a direction done three times counts once");
+});
+Test("a new centre keeps the ring correction right", () =>
+{
+    AxisCal x0 = new(-.97, .01, .98), y0 = new(-.96, -.005, .99), x1 = new(-.97, -.01, .98), y1 = new(-.96, .012, .97); var reb = skew.Rebase(x0, y0, x1, y1)!;
+    double Worst(StickAsym a)
+    {
+        double lo = 9, hi = 0;
+        for (int d = 0; d < 360; d += 3)
+        {   // the physical ring: raw positions that the first calibration saw as "skew"
+            double t = d * Math.PI / 180, r = skew.R * skew.FactorAt(t), u = r * Math.Cos(t), v = r * Math.Sin(t);
+            var raw = new Vec(x0.Center + u * (u >= 0 ? x0.Max - x0.Center : x0.Center - x0.Min), y0.Center + v * (v >= 0 ? y0.Max - y0.Center : y0.Center - y0.Min));
+            var o = Engine.Apply(raw, new Stick(X: x1, Y: y1, Asym: a)); double m = Math.Sqrt(o.X * o.X + o.Y * o.Y); lo = Math.Min(lo, m); hi = Math.Max(hi, m);
+        }
+        return (hi - lo) / reb.R;
+    }
+    True(Worst(reb) < .003, "recomputed: " + Worst(reb)); True(Worst(skew) > .02, "left as it was, it deforms the circle: " + Worst(skew));
+    True(ReferenceEquals(skew.Rebase(x0, y0, x0, y0), skew) && (skew with { On = false }).Rebase(x0, y0, x1, y1) is { On: false }, "same centre, switched off");
+    var s = CalibrationSession.Apply(Profile.Default with { Left = new Stick(X: x0, Y: y0, Asym: skew) }, new StickCalResult(x1, y1, 0, 0, true, true, []), null, false).Left; True(s.Asym == reb, "done by the guided calibration");
+});
+Test("several ring measurements: the average is closer, contradictions are seen", () =>
+{
+    double Err(StickAsym a) => StickAsym.Disagreement([a, skew]); var rnd = new Random(3); double single = 0, mean = 0;
+    for (int k = 0; k < 50; k++)
+    {   // each time the ring sits a little differently
+        var set = Enumerable.Range(0, 3).Select(_ => { double N() => (rnd.NextDouble() - .5) * .03; return skew with { A1 = skew.A1 + N(), B1 = skew.B1 + N(), A2 = skew.A2 + N(), B2 = skew.B2 + N() }; }).ToList();
+        single += set.Average(Err); mean += Err(StickAsym.Average(set)); True(StickAsym.Disagreement(set) > 0);
+    }
+    True(mean < single * .7, $"{mean / 50} against {single / 50}"); True(StickAsym.Disagreement([skew]) == 0 && StickAsym.Disagreement([skew, skew]) == 0 && StickAsym.Average([skew]) == skew, "one, or identical");
+});
+Test("not a release: passing through the centre, staying put, a small push", () =>
+{
+    var c = new ReturnCapture(); c.Start(default, .001); double now = 0;
+    for (int i = 0; i < 400; i++) c.Feed(now += .033, new(Math.Sin(i * .3), 0)); True(c.Count == 0, "waving across the centre");
+    for (int i = 0; i < 100; i++) c.Feed(now += .033, new(.3 * Math.Sin(i * .1), 0)); c = new(); c.Start(default, .001);
+    for (int i = 0; i < 200; i++) c.Feed(now += .033, new(i < 100 ? .4 : 0, 0)); True(c.Count == 0 && c.Result() == null, "never far enough");
+});
+Test("a finger left on the stick: that direction is asked again, once", () =>
+{
+    var rnd = new Random(4); var c = new ReturnCapture(); c.Start(default, .001); double now = 0;
+    for (int d = 0; d < 8; d++) now = Release(c, now, d * 45, d == 2 ? new(.01, .12) : Sticky(d * 45, default, .01), rnd);
+    True(!c.Complete && !c.Done[2] && c.Count == 7, "asked again: " + c.Count); now = Release(c, now, 90, Sticky(90, default, .01), rnd);
+    True(c.Complete && Near(c.Result()!.Radius, .01, .002), "clean result");
+    c.Start(default, .001); for (int k = 0; k < 2; k++) for (int d = 0; d < 8; d++) if (!c.Done[d]) now = Release(c, now, d * 45, d == 2 ? new(.01, .12) : Sticky(d * 45, default, .01), rnd);
+    True(c.Complete && c.Result()!.Radius > .05, "the same twice: it is the stick");
+});
+Test("guided calibration with returns: better centre, range measured from it, skip falls back", () =>
+{
+    foreach (bool skip in new[] { false, true })
+    {
+        var rnd = new Random(9); var truth = new Vec(.03, -.02); var cal = new CalibrationSession { CenterSeconds = 1, MeasureReturns = true }; double now = 0; cal.Start(0);
+        var first = Sticky(0, truth, .025); while (cal.Phase == CalPhase.Center) cal.Feed(now += .033, first, first);
+        True(cal.Phase == CalPhase.Returns, "phase " + cal.Phase);
+        for (int d = 0; d < 8 && cal.Phase == CalPhase.Returns; d++)
+        {
+            var rest = Sticky(d * 45, truth, .025); double a = d * Math.PI / 4;
+            for (int i = 0; i < 45 && cal.Phase == CalPhase.Returns; i++) { double k = Math.Max(0, 1 - i / 18.0); var v = new Vec(rest.X + k * Math.Cos(a), rest.Y + k * Math.Sin(a)); cal.Feed(now += .033, v, skip ? first : v); }
+        }
+        if (skip) { True(cal.Phase == CalPhase.Returns && Near(cal.Progress, .5, 1e-9), "waits for the other stick"); cal.SkipReturns(now); }
+        True(cal.Phase == CalPhase.Range, "phase " + cal.Phase); double t0 = now;
+        while (cal.Phase == CalPhase.Range) { now += .02; double a = (now - t0) * 5; var v = new Vec(truth.X + .95 * Math.Cos(a), truth.Y + .95 * Math.Sin(a)); cal.Feed(now, v, v); }
+        var l = cal.Left!; var r = cal.Right!; True(Near(l.X.Center, .03, .002) && Near(l.Y.Center, -.02, .002) && l.RangeOk && l.CenterStable && Near(l.SingleReleaseError, .025, .003) && l.Returns != null, $"{l.X} {l.Y}");
+        True(skip ? r.Returns == null && Near(r.X.Center, first.X, .001) && r.CenterStable : r.Returns != null, "right stick");
+        var p = CalibrationSession.Apply(Profile.Default, l, r, true); True(p.Left.Dead >= .025 && p.Valid);
+        for (int d = 0; d < 8; d++) True(Engine.Apply(Sticky(d * 45, truth, .025), p.Left) == default, "let go from " + d * 45 + "°: no drift");
+    }
+});
+Console.WriteLine("Three turns, three corrections");
+Test("turns are counted one way only, along the edge, with a square outline too", () =>
+{
+    static double Turn(LapCounter c, double from, double to, double r = 1, double step = 5) { int n = (int)Math.Round(Math.Abs(to - from) / step); for (int i = 0; i <= n; i++) { double a = (from + (to - from) * i / n) * Math.PI / 180; c.Feed(r * Math.Cos(a), r * Math.Sin(a)); } return c.Turns; }
+    var c = new LapCounter(); True(Near(Turn(c, 90, 90 + 359), .99, .001) && c.Laps == 0, "not quite one"); Turn(c, 90 + 359, 90 + 720.5); True(c.Laps == 2, "two turns: " + c.Turns);
+    c = new(); for (int i = 0; i < 20; i++) { Turn(c, 0, 200); Turn(c, 200, 0); } True(c.Laps == 0, "back and forth is not a turn");
+    c = new(); Turn(c, 720, -5); True(c.Laps == 2, "clockwise"); c = new(); Turn(c, 0, 2000, .5); True(c.Laps == 0 && c.Turns == 0, "half pushed: nothing");
+    c = new(); Turn(c, 0, 300); c.Feed(0, 0); Turn(c, 305, 361); True(c.Laps == 1, "a short slip is forgiven"); c = new(); Turn(c, 0, 300); c.Feed(0, 0); Turn(c, 100, 200); True(c.Laps == 0 && c.Turns < .3, "coming back elsewhere starts again");
+    c = new(); for (int d = 0; d <= 1081; d += 7) { double a = d * Math.PI / 180, k = 1 / Math.Max(Math.Abs(Math.Cos(a)), Math.Abs(Math.Sin(a))); c.Feed(k * Math.Cos(a), k * Math.Sin(a)); } True(c.Laps == 2 || c.Laps == 3, "square: " + c.Turns);
+    c.Reset(); True(c.Laps == 0 && c.Turns == 0); c.Feed(double.NaN, 1); True(c.Turns == 0);
+});
+Test("the last step waits for three turns of each stick, and asks for more when it went too fast", () =>
+{
+    CalibrationSession Begin() { var k = new CalibrationSession { CenterSeconds = 1 }; k.Start(0); for (double t = 0; k.Phase == CalPhase.Center; t += .03) k.Feed(t, default, default); return k; }
+    Vec E(double turns) => new(Math.Cos(turns * 2 * Math.PI), Math.Sin(turns * 2 * Math.PI));
+    var c = Begin(); for (double q = 0; q < 10; q += .01) c.Feed(100 + q * 100, E(q), default);
+    True(c.Phase == CalPhase.Range && c.LapsDone(0) && !c.LapsDone(1) && Near(c.Progress, .5, 1e-9), "no time limit: the right stick is still waited for");
+    for (double q = 0; q < 2.98; q += .01) c.Feed(2000, default, E(-q)); True(c.Phase == CalPhase.Range, "not before the third turn ends"); for (double q = 2.98; q < 3.02; q += .01) c.Feed(2001, default, E(-q));
+    True(c.Phase == CalPhase.Done && c.Left is { RangeOk: true, Rim: not null } && c.Right is { RangeOk: true, Rim: not null });
+    c = Begin(); for (double q = 0; q < 2.5; q += .01) c.Feed(5, E(q), E(q)); for (double q = 2.5; q < 3.1; q += .01) c.Feed(5, E(q), default); c.SkipLaps();
+    True(c.Left is { RangeOk: true, Rim: not null } && c.Right is { RangeOk: false, Rim: null, CenterStable: true }, "two and a half turns are not used");
+    c = Begin(); for (double q = 0; q < 3.2; q += .125) c.Feed(5, E(q), E(q)); True(c.Phase == CalPhase.Range && c.NeedsMore(0), "eight positions a turn: more is asked"); for (double q = 3.13; q < 4.3; q += .01) c.Feed(5, E(q), E(q)); True(c.Phase == CalPhase.Done && c.Left!.Rim != null);
+});
+Test("centre, outline and dead zone are applied each on its own", () =>
+{
+    var truth = new Vec(.04, -.03); var c = new CalibrationSession { CenterSeconds = 1 }; double now = 0; c.Start(0); while (c.Phase == CalPhase.Center) c.Feed(now += .03, truth, truth);
+    static Vec Edge(double a) { double r = Rawish(a); return new(Math.Clamp(r * Math.Cos(a), -1, 1), Math.Clamp(r * Math.Sin(a), -1, 1)); }
+    for (double a = 0; c.Phase == CalPhase.Range; a += .03) { var v = Edge(a); c.Feed(now, v, v); }
+    Stick S(bool dead, bool rim, bool centre) => CalibrationSession.Apply(Profile.Default, c.Left, null, dead, rim, centre).Left;
+    double Mag(Stick s, double deg) { var o = Engine.Apply(Edge(deg * Math.PI / 180), s); return Math.Sqrt(o.X * o.X + o.Y * o.Y); }
+    double Worst(Stick s) => Enumerable.Range(0, 360).Max(d => Math.Abs(Mag(s, d) - 1));
+    var only = S(false, false, true); True(only.Valid && only.Dead == 0 && only.Rim is { On: false } && Engine.Apply(truth, only) == default, "centre alone: rests on zero, no dead zone, outline untouched");
+    True(Mag(only, 45) > .999 && Engine.Apply(new(.06, -.03), only).X > .015, "small movements still go through");
+    var round = S(false, true, false); True(round.Valid && round.Dead == 0 && round.CalX.Center == 0 && Worst(round) < .015, "outline alone: a circle around the pad's own zero, " + Worst(round)); True(Near(Engine.Apply(truth, round).X, .04, .002), "the offset stays");
+    True(Worst(S(false, true, true)) < .015 && Engine.Apply(truth, S(false, true, true)) == default, "both");
+    var dz = S(true, false, false); True(dz.Dead >= .05 && dz.CalX.Center == 0 && Engine.Apply(truth, dz) == default, "dead zone alone hides the offset too: " + dz.Dead); True(S(true, false, true).Dead < dz.Dead, "smaller once centred");
+    True(S(false, false, false) is { Dead: 0, Valid: true } none && none.CalX.Center == 0);
+});
+Test("position tap: everything in order, nothing while off, late reader", () =>
+{
+    var t = new StickTap(); t.Write(new(1, 1), default); True(!t.TryRead(out _, out _), "off"); t.On = true;
+    for (int i = 0; i < 100; i++) t.Write(new(i, 0), new(0, i)); int n = 0; while (t.TryRead(out var l, out var r)) { True(l.X == n && r.Y == n); n++; } True(n == 100);
+    for (int i = 0; i < 20000; i++) t.Write(new(i, 0), default); n = 0; while (t.TryRead(out var l, out _)) { True(l.X == n); n++; } True(n == 8192, "full: the newest are dropped");
+    t.Write(new(5, 5), default); t.On = false; t.On = true; True(!t.TryRead(out _, out _), "a new recording starts empty");
+    long got = 0, bad = 0; var w = Task.Run(() => { for (int i = 1; i <= 300000; i++) { t.Write(new(i, i), new(i, i)); if (i % 500 == 0) Thread.Yield(); } }); double prev = 0;
+    while (!w.IsCompleted || got == 0) while (t.TryRead(out var l, out var r)) { got++; if (l.X != l.Y || l != r || l.X <= prev) bad++; prev = l.X; } True(bad == 0 && got > 0, $"two threads: {bad} bad of {got}");
 });
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

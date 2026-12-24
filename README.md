@@ -10,7 +10,7 @@
 
 - **Zones mortes** intérieure (radiale ou axiale) et extérieure, anti-zone morte, forme de la course (cercle, carré, carré progressif). / Inner (radial or axial) and outer dead zones, anti-dead zone, travel shape (circle, square, progressive square).
 - **Courbes de réponse** (puissance, sinus, courbe libre à 5 points), gains par axe, gâchettes (zone morte, course, courbe). / Response curves (power, sine, free 5-point curve), per-axis gains, triggers.
-- **Résolution** 6 à 12 bits ou native, **calibration** des sticks. / 6 to 12-bit or native resolution, stick calibration.
+- **Résolution** 6 à 12 bits ou native, **calibration** des sticks par manette (centre, contour circulaire, asymétrie). / 6 to 12-bit or native resolution, stick calibration for each controller (centre, circular outline, asymmetry).
 - **Fréquences** de lecture jusqu'à 8000 Hz, sortie automatique ou fixe, test de la fréquence réelle de la manette, mesure de latence. / Read rate up to 8000 Hz, automatic or fixed output, real pad rate test, latency measurement.
 - **Manette virtuelle** Xbox 360 (par défaut), DualShock 4 ou DualSense (expérimental), pavé tactile, palettes de la DualSense Edge réassignables. / Virtual Xbox 360 (default), DualShock 4 or DualSense (experimental), touchpad, remappable DualSense Edge paddles.
 - **Masquage** automatique de la vraie manette avec HidHide, vérification de ce que voient les jeux, outil de récupération *ProInput Recovery*. / Automatic hiding with HidHide, check of what games see, *ProInput Recovery* tool.

@@ -21,6 +21,7 @@ internal static class ReportBuilder
                 ("Pad", $"Current {b.Current}\nState {snap.State}  Virtual {snap.Virtual}  Error '{snap.Error}'\nDevices:\n" + string.Join("\n", b.Devices.Select(d => "  " + d + "  " + d.Path))),
                 ("Engine", EngineStats(b) + "\nSession journal: " + (SessionJournal.Load() is { } j ? $"{j.Phase}, pending [{string.Join(", ", j.Pending)}]" : "none")),
                 ("Loop and system", loop),
+                ("Calibration", CalibrationText(session)),
                 ("Settings", session.Settings.ToJson()),
                 ("HidHide", hh + "\nOwned changes file: " + HidHideService.HasOwnedChanges),
                 ("PnP nodes", string.IsNullOrEmpty(HidHideService.LastPnpDump) ? "(not scanned yet)" : HidHideService.LastPnpDump),
@@ -35,6 +36,13 @@ internal static class ReportBuilder
             return list;
         }
         return Sections;
+    }
+
+    static string CalibrationText(Session s)
+    {
+        var a = s.ActiveCalibration;
+        return $"Active: {a.Entry?.Name ?? "none"} ({a.Reason})   Pad key: {s.CalPad?.Key ?? "none"}   Automatic: {s.Calibrations.Auto}   Saved: {s.Calibrations.Entries.Count}"
+            + (a.Entry == null ? "" : "\n" + Json.Serialize(a.Entry.Cal));
     }
 
     public static string EngineStats(Bridge b)

@@ -149,7 +149,7 @@ public static class ZoneMap
     /// <summary>Same as <see cref="Build"/> but into caller-owned buffers (at least n×n), so a UI can redraw at high resolution without allocating.</summary>
     public static void BuildInto(Stick s, int n, byte[] zone, byte[] mag)
     {
-        var st = s with { X = null, Y = null }; double h = 1.0 / n + 1e-9;      // half a cell
+        var st = s.WithoutCalibration(); double h = 1.0 / n + 1e-9;      // half a cell
         for (int j = 0; j < n; j++)
             for (int i = 0; i < n; i++)
             {

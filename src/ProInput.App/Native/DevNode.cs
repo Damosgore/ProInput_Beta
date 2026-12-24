@@ -42,6 +42,10 @@ internal static class DevNode
     /// <summary>HID nodes of the virtual PlayStation pads present now, running or left behind.</summary>
     public static string[] VirtualHidPads() => Present(DeviceRestart.VirtualHid.TrimEnd('\\'));
 
+    /// <summary>USB serial number of the only connected device with this VID/PID; null when it has none, or when several are connected (which one is being read is then unknown).</summary>
+    public static string? UsbSerial(ushort vid, ushort pid) =>
+        vid != 0 && Present($@"USB\VID_{vid:X4}&PID_{pid:X4}") is [var only] ? PadKey.SerialFromUsbInstance(only) : null;
+
     [StructLayout(LayoutKind.Sequential)] struct DevPropKey { public Guid Fmtid; public uint Pid; }
     static DevPropKey ParentKey = new() { Fmtid = new Guid("4340a6c5-93fa-4706-972c-7b648008a5a7"), Pid = 8 };      // DEVPKEY_Device_Parent
 

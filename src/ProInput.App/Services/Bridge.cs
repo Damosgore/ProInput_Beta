@@ -94,7 +94,14 @@ internal sealed partial class Bridge : IDisposable
 
     public Snapshot Snapshot => snapBox.Read();
     public Device[] Devices => devices;
-    public Profile Settings { get => settings; set => settings = value; }
+    readonly object profileGate = new(); Profile profile = Profile.Default; PadCal calibration = PadCal.Empty;
+    /// <summary>The working profile, without any calibration. The loop runs on "settings": this profile with the pad's calibration laid over it.</summary>
+    public Profile Settings { get => Volatile.Read(ref profile); set { lock (profileGate) { profile = value; Combine(); } } }
+    /// <summary>What was measured on the connected pad (centre, range, asymmetry), whatever the profile.</summary>
+    public PadCal Calibration { get => Volatile.Read(ref calibration); set { lock (profileGate) { calibration = value; Combine(); } } }
+    void Combine() { var p = calibration.ApplyTo(profile); settings = p.Valid ? p : profile; }
+    /// <summary>Raised on the input thread right after a pad was opened, before it is read, with the serial number SDL knows (often none).</summary>
+    public event Action<Device, string?>? SourceOpened;
     public bool ForwardRumble { get => forwardRumble; set => forwardRumble = value; }
     public Device? Current { get; private set; }
 
