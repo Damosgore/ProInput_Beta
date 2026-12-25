@@ -86,9 +86,10 @@ internal static class UiCheck
         win.OnLanguageChanged(lang == "fr" ? "en" : "fr"); win.OnLanguageChanged(lang); win.Navigate("diag"); await Idle(); Picture($"{lang}-health"); Texts(Root, "health"); if (First<TextBlock>(Root, t => t.IsVisible && t.Text.StartsWith("✖ " + Loc.T("hlt.jump.name"))) == null) problems.Add("health: the result is not shown");
     }
 
+    // a window is drawn with what holds its content: the content has a margin of its own
     static void Picture(string name, FrameworkElement? of = null)
     {
-        var r = of == null ? Root : VisualTreeHelper.GetParent(of) as FrameworkElement ?? of;      // a window's content has a margin of its own double z = Ui.Zoom; var bmp = new RenderTargetBitmap((int)Math.Ceiling(r.ActualWidth * z), (int)Math.Ceiling(r.ActualHeight * z), 96, 96, PixelFormats.Pbgra32);
+        var r = of == null ? Root : VisualTreeHelper.GetParent(of) as FrameworkElement ?? of; double z = Ui.Zoom; var bmp = new RenderTargetBitmap((int)Math.Ceiling(r.ActualWidth * z), (int)Math.Ceiling(r.ActualHeight * z), 96, 96, PixelFormats.Pbgra32);
         var v = new DrawingVisual(); using (var dc = v.RenderOpen()) { var box = new Rect(0, 0, r.ActualWidth * z, r.ActualHeight * z); dc.DrawRectangle(Ui.Bg, null, box); dc.DrawRectangle(new VisualBrush(r) { Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, r.ActualWidth * z, r.ActualHeight * z) }, null, box); }
         bmp.Render(v); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bmp)); using var f = File.Create(Path.Combine(folder, name + ".png")); png.Save(f);
     }
