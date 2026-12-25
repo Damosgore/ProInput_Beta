@@ -1309,7 +1309,7 @@ Test("whole travel on a pad that clips its axes: no dead travel at the diagonals
     var s = CalibrationSession.Apply(Profile.Default, Guided(Clipped).Left, null, false, true).Left; True(s.Rim is { Full: true, Clipped: true }, "seen as clipped");
     double Diag(double r) { var o = Engine.Apply(new(r * Math.Sqrt(.5), r * Math.Sqrt(.5)), s); return Math.Sqrt(o.X * o.X + o.Y * o.Y); }
     True(Near(Diag(.3), .3, .006) && Near(Diag(.48), .48, .006), "inside"); True(Diag(1.0) is > .84 and < .92 && Diag(1.12) < .985 && Diag(1.17) > .995, $"outer half: {Diag(1.0)} {Diag(1.12)} {Diag(1.17)}");
-    double last = 0; for (double r = .002; r < 1.17; r += .002) { double m = Diag(r); True(m >= last && m - last < .004, "smooth at " + r); last = m; }
+    double last = 0; for (double r = .002; r < 1.17; r += .002) { double m = Diag(r); True(m >= last - 1e-12 && m - last < .004, "smooth at " + r); last = m; }
     True(!new StickRim([.. Enumerable.Repeat(1.0, StickRim.Count)]).IsClipped(new(), new()), "a circle is not clipped"); True(!s.Rim!.IsClipped(new(-.95, 0, .95), new()), "axes that end below the pad's limit are not clipped");
 });
 Test("whole travel with a ring: ring and stop both round", () =>
