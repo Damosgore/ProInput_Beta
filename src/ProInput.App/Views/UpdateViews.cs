@@ -64,7 +64,7 @@ internal static class UpdateCard
         bool can = UpdateFeed.CanInstallOver(AppPaths.Version);
         var status = Ui.HideEmpty(Ui.Label("", 13)); var bar = UpdateView.Bar();
         var check = Ui.Btn(Loc.T("upd.check"), async (_, _) => { u.Postponed = false; await u.CheckAsync(false); });
-        var go = Ui.Btn(Loc.T("upd.install"), (_, _) => install(), true); var open = Ui.Btn(Loc.T("upd.open"), (_, _) => Updater.OpenPage(UpdateFeed.Releases)); var cancel = Ui.Btn(Loc.T("btn.cancel"), (_, _) => u.Cancel());
+        var go = Ui.Btn(Loc.T("upd.install"), (_, _) => install(), true); var open = Ui.Btn(Loc.T("upd.open"), (_, _) => Updater.OpenPage(can ? u.Info?.Page ?? UpdateFeed.Releases : UpdateFeed.Releases)); var cancel = Ui.Btn(Loc.T("btn.cancel"), (_, _) => u.Cancel());
         var body = Ui.Stack(Ui.H2("upd.title"), Ui.Label(Loc.T("upd.current", AppPaths.Version), 13, false, Ui.Muted),
             Ui.Check(Loc.T("upd.auto"), s.Settings.Updates.Check, v => s.SaveSettings(x => x with { Updates = x.Updates with { Check = v } }), Loc.T("upd.auto.hint")));
         if (!can) body.Children.Add(Ui.Label(Loc.T("upd.special", AppPaths.Version), 12, false, Ui.Warn));

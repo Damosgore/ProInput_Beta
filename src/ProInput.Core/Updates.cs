@@ -9,8 +9,8 @@ public static class UpdateFeed
 {
     const string Repository = "Damosgore/ProInput_Beta";
     public const string Feed = "https://api.github.com/repos/" + Repository + "/releases?per_page=20";
-    /// <summary>Page opened when the update cannot be installed from here.</summary>
-    public const string Releases = "https://github.com/Damosgore/ProInput_Beta/releases";
+    /// <summary>Page of the newest published version, opened when the update cannot be installed from here (GitHub redirects "latest" to it).</summary>
+    public const string Releases = "https://github.com/Damosgore/ProInput_Beta/releases/latest";
     const string Downloads = "https://github.com/" + Repository + "/releases/download/", Pages = "https://github.com/" + Repository + "/releases/";
     const long MaxSize = 500_000_000;
 
