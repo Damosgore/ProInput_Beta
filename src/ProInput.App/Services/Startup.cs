@@ -6,19 +6,22 @@ namespace ProInput;
 /// (the app needs administrator rights; a plain Run-key entry would show a UAC prompt at every boot).</summary>
 internal static class Startup
 {
-    const string TaskName = "ProInput";
+    const string TaskName = "ProInput", ResumeTask = "ProInputSetup";
+    /// <summary>Argument of the one-time start after the restart of the first installation.</summary>
+    public const string ResumeArg = "--resume-setup";
 
-    public static async Task<bool> IsEnabledAsync()
-    {
-        var (code, _, _) = await Admin.RunAsync("schtasks.exe", $"/Query /TN {TaskName}", 15000);
-        return code == 0;
-    }
+    public static Task<bool> IsEnabledAsync() => ExistsAsync(TaskName);
+    static async Task<bool> ExistsAsync(string task) => (await Admin.RunAsync("schtasks.exe", $"/Query /TN {task}", 15000)).Code == 0;
 
-    public static async Task SetAsync(bool enabled)
+    public static Task SetAsync(bool enabled) => SetAsync(TaskName, "--background", enabled);
+    /// <summary>Opens ProInput once at the next logon (it removes the task itself), or gives up on it.</summary>
+    public static Task ResumeOnceAsync(bool enabled) => SetAsync(ResumeTask, ResumeArg, enabled);
+
+    static async Task SetAsync(string task, string args, bool enabled)
     {
         if (!enabled)
         {
-            await Admin.RunAsync("schtasks.exe", $"/Delete /TN {TaskName} /F", 15000);
+            await Admin.RunAsync("schtasks.exe", $"/Delete /TN {task} /F", 15000);
             return;
         }
         string user = WindowsIdentity.GetCurrent().Name, exe = Environment.ProcessPath!;
@@ -37,7 +40,7 @@ internal static class Startup
                 <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
                 <Priority>4</Priority>
               </Settings>
-              <Actions Context="Author"><Exec><Command>{SecurityElement.Escape(exe)}</Command><Arguments>--background</Arguments></Exec></Actions>
+              <Actions Context="Author"><Exec><Command>{SecurityElement.Escape(exe)}</Command><Arguments>{args}</Arguments></Exec></Actions>
             </Task>
             """;
         string tmp = Path.Combine(Path.GetTempPath(), "proinput-task-" + Guid.NewGuid().ToString("N")[..8] + ".xml");
@@ -45,17 +48,17 @@ internal static class Startup
         try
         {
             await File.WriteAllTextAsync(tmp, xml, System.Text.Encoding.Unicode);
-            var (code, o, e) = await Admin.RunAsync("schtasks.exe", $"/Create /TN {TaskName} /XML \"{tmp}\" /F", 20000);
+            var (code, o, e) = await Admin.RunAsync("schtasks.exe", $"/Create /TN {task} /XML \"{tmp}\" /F", 20000);
             detail = $"XML create: code {code} {o} {e}".Trim(); Log.Info("Startup task: " + detail);
         }
         catch (Exception ex) { detail = "XML create failed: " + ex.Message; Log.Warn("Startup task: " + detail); }
         finally { try { File.Delete(tmp); } catch { } }
 
-        if (!await IsEnabledAsync())
+        if (!await ExistsAsync(task))
         {   // fallback: plain command line (same trigger, highest privileges, 5 s delay)
-            var (code, o, e) = await Admin.RunAsync("schtasks.exe", $"/Create /TN {TaskName} /TR \"\\\"{exe}\\\" --background\" /SC ONLOGON /RL HIGHEST /DELAY 0000:05 /F", 20000);
+            var (code, o, e) = await Admin.RunAsync("schtasks.exe", $"/Create /TN {task} /TR \"\\\"{exe}\\\" {args}\" /SC ONLOGON /RL HIGHEST /DELAY 0000:05 /F", 20000);
             detail += $" | command-line create: code {code} {o} {e}"; Log.Info("Startup task: command-line create: " + code + " " + o + " " + e);
-            if (!await IsEnabledAsync()) throw new InvalidOperationException(detail.Trim());
+            if (!await ExistsAsync(task)) throw new InvalidOperationException(detail.Trim());
         }
     }
 }

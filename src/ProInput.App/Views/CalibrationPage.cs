@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -17,10 +16,10 @@ internal sealed class CalibrationPage : Grid
     readonly ComboBox calBox = Ui.Combo(); readonly CheckBox autoBox;
     readonly TextBlock padInfo = Ui.Label("", 13, false, Ui.Muted), calInfo = Ui.Label("", 13), calNote = Ui.Label("", 13, false, Ui.Warn);
     int seenCal = -1; bool filling, profileTouched;
+    readonly Action stopCal; readonly FilterCard filters;
     readonly CheckBox applyCenter, applyDead, applyRim, rimOn; readonly StackPanel choices, applyMode, rimMode; readonly ChipSelector applyModeChips, rimModeChips; readonly TextBlock applyModeHint = ModeHint(), rimModeHint = ModeHint(), rimNow = ModeHint();
     readonly LabeledSlider rimMargin; readonly System.Windows.Threading.DispatcherTimer rimLater = new() { Interval = TimeSpan.FromMilliseconds(150) };
     readonly TextBlock deadText = Ui.Label(""), lapText = Ui.Label("", 15, true, Ui.Accent);
-    readonly Stopwatch clock = Stopwatch.StartNew();
 
     // asymmetry measured with a spacer ring around the stem (experimental)
     readonly RingCapture ring = new();
@@ -40,9 +39,9 @@ internal sealed class CalibrationPage : Grid
 
     public CalibrationPage(Session s)
     {
-        session = s;
-        start = Ui.Btn(Loc.T("cal.start"), (_, _) => { if (!session.Bridge.Snapshot.Connected) return; StopRing(); cal.Start(clock.Elapsed.TotalSeconds); warn.Text = ""; result.Text = ""; Update(); }, true);
-        skip = Ui.Btn(Loc.T("cal.ret.skip"), (_, _) => { if (cal.Phase == CalPhase.Range) cal.SkipLaps(); else cal.SkipReturns(clock.Elapsed.TotalSeconds); Update(); });
+        session = s; stopCal = () => { if (cal.Phase is CalPhase.Idle or CalPhase.Done) return; cal.Cancel(); Update(); }; filters = new FilterCard(s, Refill);
+        start = Ui.Btn(Loc.T("cal.start"), (_, _) => { if (!session.Bridge.Snapshot.Connected) return; StopRing(); cal.Start(StickFeed.Now); warn.Text = ""; result.Text = ""; Update(); }, true);
+        skip = Ui.Btn(Loc.T("cal.ret.skip"), (_, _) => { if (cal.Phase == CalPhase.Range) cal.SkipLaps(); else cal.SkipReturns(StickFeed.Now); Update(); });
         apply = Ui.Btn(Loc.T("btn.apply"), (_, _) => Apply(), true);
         undoBtn = Ui.Btn(Loc.T("btn.undo"), (_, _) => Undo());
         rename = Ui.Btn(Loc.T("cal.rename"), (_, _) => Rename()); delete = Ui.Btn(Loc.T("btn.delete"), (_, _) => Delete());
@@ -91,7 +90,7 @@ internal sealed class CalibrationPage : Grid
             Ui.Mark(Ui.Card(Ui.Stack(Ui.H2("cal.used"), padInfo, new Border { Height = 8 }, Ui.Row(calBox, rename, delete), calInfo, calNote, rimOn, rimMode, autoBox)), "cal.choice"),
             Ui.Mark(Ui.Card(Ui.Stack(stepTitle, stepDesc, lapText, progress, views, result, warn, choices, new Border { Height = 8 }, Ui.Row(apply, start, skip, undoBtn))), "cal.card"),
             Ui.Mark(Ui.Card(Ui.Stack(Ui.H2("cal.asym.title"), Ui.Sub(Loc.T("cal.asym.desc")), Ui.Label(Loc.T("cal.asym.how"), 13), new Border { Height = 8 },
-                asymState, asymOn, new Border { Height = 8 }, ringGrid, asymRun, asymProgress, new Border { Height = 8 }, asymButtons, asymResult, asymWarn)), "cal.asym"));
+                asymState, asymOn, new Border { Height = 8 }, ringGrid, asymRun, asymProgress, new Border { Height = 8 }, asymButtons, asymResult, asymWarn)), "cal.asym"), filters);
         Ui.Mark(start, "cal.start"); Ui.Mark(choices, "cal.fixes"); Ui.Mark(applyCenter, "cal.center");
         Children.Add(Ui.Scroll(page));
 
@@ -151,7 +150,7 @@ internal sealed class CalibrationPage : Grid
         };
         for (int i = 0; i < 2; i++)
             if (session.CalPad != null && series[i].Count > 0 && ringBase[i] != RingBase(i)) { bool lost = !series[i].Applied; ForgetRing(i); if (lost) ringNote[i] = Loc.T("cal.asym.lost"); ShowRing(); }
-        UpdateAsym();
+        filters.Refill(); UpdateAsym();
         static string Side(StickCal c) => c.Asym is { } x ? (x.Asymmetry * 100).ToString("0.0") + " %" + (x.On ? "" : " (" + Loc.T("cal.asym.offshort") + ")") : Loc.T("cal.no");
     }
 
@@ -376,7 +375,7 @@ internal sealed class CalibrationPage : Grid
             case CalPhase.Done: stepTitle.Text = "✔ " + Loc.T("cal.done"); stepDesc.Text = ""; progress.Value = 1; break;
         }
         bool running = cal.Phase is CalPhase.Center or CalPhase.Returns or CalPhase.Range;
-        bool turns = cal.Phase == CalPhase.Range; session.Bridge.Tap.On = turns;
+        bool turns = cal.Phase == CalPhase.Range; if (running) session.Bridge.Feed.Begin(stopCal); else session.Bridge.Feed.End(stopCal);
         skip.Visibility = turns || cal.Phase == CalPhase.Returns ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
         skip.Content = Loc.T(turns ? "cal.laps.skip" : "cal.ret.skip"); skip.ToolTip = Loc.T(turns ? "cal.laps.skip.hint" : "cal.ret.skip.hint");
         lapText.Visibility = turns ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed; if (turns) ShowLaps();
@@ -405,7 +404,7 @@ internal sealed class CalibrationPage : Grid
         result.Text = Line(Loc.T("tune.left"), cal.Left) + "\n" + Line(Loc.T("tune.right"), cal.Right);
         string Back(string name, StickCalResult? r) => r?.Returns is not { } b ? $"{name}: {Loc.T("cal.ret.none")}" : $"{name}: {Loc.T("cal.ret.result", (b.Radius * 100).ToString("0.0"), (r.SingleReleaseError * 100).ToString("0.0"))}";
         result.Text += "\n" + Loc.T("cal.ret.title") + "\n" + Back(Loc.T("tune.left"), cal.Left) + "\n" + Back(Loc.T("tune.right"), cal.Right);
-        string Rim(string name, StickCalResult? r) => r?.Rim is not { } m ? $"{name}: {Loc.T("cal.rim.none")}" : $"{name}: {Loc.T("cal.rim.result", (m.Error * 100).ToString("0.0"), (m.Min * 100).ToString("0"), (m.Max * 100).ToString("0"))}";
+        string Rim(string name, StickCalResult? r) => r?.Rim is not { } m ? $"{name}: {Loc.T("cal.rim.none")}" : $"{name}: {Loc.T("cal.rim.result", (m.Error * 100).ToString("0.0"), (m.Min * 100).ToString("0"), (m.Max * 100).ToString("0"))}   ·   {(m.Push is { } q ? Loc.T("cal.push.result", ((1 - q.Average()) * 100).ToString("0.0")) : Loc.T("cal.push.none"))}";
         result.Text += "\n" + Loc.T("cal.rim.title") + "\n" + Rim(Loc.T("tune.left"), cal.Left) + "\n" + Rim(Loc.T("tune.right"), cal.Right);
         applyRim.IsEnabled = cal.Left?.Rim != null || cal.Right?.Rim != null;
         applyRim.IsChecked = cal.Left?.Rim is { Error: > .015 } || cal.Right?.Rim is { Error: > .015 };      // already a circle (the pad does it itself): nothing to gain
@@ -425,7 +424,15 @@ internal sealed class CalibrationPage : Grid
         // updating the calibration in use keeps its asymmetry; a new name is another pad: nothing is carried over
         bool same = active != null && string.Equals(active.Name, name, StringComparison.OrdinalIgnoreCase);
         var merged = CalibrationSession.Apply((same ? active!.Cal : PadCal.Empty).ApplyTo(session.Bridge.Settings), cal.Left, cal.Right, applyDead.IsChecked == true, applyRim.IsChecked == true, applyCenter.IsChecked == true, applyModeChips.Selected != 1);
-        var next = PadCal.Of(merged);
+        // the trembling just measured; the optional filters are kept, their threshold follows the new measure while it was the advised one
+        StickCal Keep(int side, StickCalResult? r)
+        {
+            var was = same ? active!.Cal.Side(side) : new StickCal(); var c = PadCal.Of(merged).Side(side); if (r is not { CenterStable: true }) return c with { Tremble = was.Tremble, Filter = was.Filter };
+            double tremble = Math.Round(Math.Min(1, r.Tremble), 5); var f = was.Filter;
+            if (f != null && f.Threshold == StickFilter.Recommended(was.Tremble ?? 0)) f = f with { Threshold = StickFilter.Recommended(tremble) };
+            return c with { Tremble = tremble, Filter = f };
+        }
+        var next = new PadCal(Keep(0, cal.Left), Keep(1, cal.Right));
         Report(session.SaveCalibration(name, next));
         // the recommended dead zone is a setting, not a measure: it goes to the profile
         var p = session.Bridge.Settings; var q = p with { Left = p.Left with { Dead = merged.Left.Dead }, Right = p.Right with { Dead = merged.Right.Dead } };
@@ -440,13 +447,12 @@ internal sealed class CalibrationPage : Grid
         if (cal.Phase is CalPhase.Center or CalPhase.Returns or CalPhase.Range)
         {
             if (!s.Connected) { cal.Cancel(); Update(); return; }
-            double now = clock.Elapsed.TotalSeconds;
-            if (cal.Phase != CalPhase.Range) cal.Feed(now, s.Raw.L, s.Raw.R);
-            else { while (cal.Phase == CalPhase.Range && session.Bridge.Tap.TryRead(out var tl, out var tr)) cal.Feed(now, tl, tr); ShowLaps(); }      // every position read, not only those of the display
+            session.Bridge.Feed.Drain(cal.Feed);      // every position read, not only those of the display
+            if (cal.Phase == CalPhase.Range) ShowLaps();
             progress.Value = cal.Progress;
             if (cal.Phase != before) Update();
         }
-        var p = Combined;
+        filters.Tick(s); var p = Combined;
         if (ringSide >= 0)
         {
             if (!s.Connected) StopRing();
@@ -459,7 +465,7 @@ internal sealed class CalibrationPage : Grid
         if (seenCal != session.CalRevision && !calBox.IsDropDownOpen) Refill();      // another pad was opened
 
         bool showGate = cal.Phase is CalPhase.Range or CalPhase.Done;
-        lv.Marks = cal.Phase == CalPhase.Returns ? cal.LeftReturns.Done : null; rv.Marks = cal.Phase == CalPhase.Returns ? cal.RightReturns.Done : null;
+        lv.Marks = cal.Phase == CalPhase.Returns ? cal.LeftReturns.Marks : null; rv.Marks = cal.Phase == CalPhase.Returns ? cal.RightReturns.Marks : null;
         lv.Cloud = CloudOf(cal.LeftReturns, cal.Left); rv.Cloud = CloudOf(cal.RightReturns, cal.Right);
         Show(lv, 0, s.Raw.L, cal.GateLeft); Show(rv, 1, s.Raw.R, cal.GateRight);
         // the rest positions: live while they are collected, then with the result

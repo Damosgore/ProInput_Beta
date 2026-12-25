@@ -44,7 +44,7 @@ internal sealed partial class Session
     public void ApplyProfile(Profile p, string name)
     {
         if (!p.Valid) throw new ArgumentException("Invalid profile");
-        undo = tracker.Snapshot(); undoLabel = "load";
+        undo = tracker.Snapshot(); undoLabel = "load"; DropAside(name);
         tracker.Load(p, name); Publish("load", true);
     }
 
@@ -70,7 +70,7 @@ internal sealed partial class Session
     }
 
     /// <summary>The working profile was saved under this name (saving does not change it, it only makes it the reference).</summary>
-    public void MarkSaved(string name) { tracker.MarkSaved(name); needSave = true; FlushCurrent(); Changed?.Invoke(); }
+    public void MarkSaved(string name) { DropAside(name); tracker.MarkSaved(name); needSave = true; FlushCurrent(); Changed?.Invoke(); }
 
     public void NotifyModeChanged() => ModeChanged?.Invoke();
 }

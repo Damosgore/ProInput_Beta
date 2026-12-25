@@ -21,7 +21,6 @@ public static partial class Strings
         ["home.step3"] = "3. Activer et vérifier", ["home.step3.desc"] = "Le logiciel vérifie lui-même que le jeu ne voit qu'une seule manette.",
         ["comp.admin"] = "Droits administrateur", ["comp.hidmaestro"] = "Pilote manette virtuelle (HIDMaestro)", ["comp.hidhide"] = "Masquage de la manette réelle (HidHide)",
         ["comp.ok"] = "Prêt", ["comp.missing"] = "Manquant", ["comp.installed"] = "Installé", ["comp.notinstalled"] = "Pas encore installé",
-        ["comp.install"] = "Installer", ["comp.installing"] = "Installation…", ["comp.reboot"] = "Redémarrage de Windows requis pour finir l'installation de HidHide.",
         ["comp.installfail"] = "L'installation a échoué. Consultez le journal dans Diagnostic.", ["comp.nofile"] = "Installateur introuvable dans le dossier « redist ».",
         ["comp.driver_note"] = "Le pilote HIDMaestro s'installera au premier démarrage. Windows peut demander une autorisation : c'est normal (certificat local auto-signé, pas de désactivation de Secure Boot).",
         ["tune.title"] = "Réglages des sticks", ["tune.left"] = "Stick gauche", ["tune.right"] = "Stick droit", ["tune.link"] = "Lier les deux sticks",
@@ -37,8 +36,8 @@ public static partial class Strings
         ["tune.advanced"] = "Avancé", ["tune.rates.hint"] = "Choisis la fréquence d'envoi de ta manette (polling). Jusqu'à 2000 Hz, ProInput lit deux fois plus vite (1000 Hz → 2000 lectures/s) pour ne jamais lire un état en retard ; à 4000 et 8000 Hz, il lit autant de fois que la manette envoie (4000 et 8000 lectures/s). Cela ne change pas le polling USB (voir overclocking ci-dessous). « Automatique » (sortie) envoie un état à chaque changement, ce n'est pas une fréquence de 0 Hz (à partir de 4000 Hz en lecture, au plus 2000 envois par seconde) ; « Natif » (résolution) garde la précision d'origine mais les autres réglages restent appliqués.",
         ["cal.title"] = "Calibration guidée", ["cal.intro"] = "Corrige un stick dont le centre est décalé (drift stable) et mesure sa course réelle. Cela ne répare pas un potentiomètre usé.",
         // return-to-centre step
-        ["cal.ret.step"] = "Étape 2/3 — Ramenez chaque stick au centre depuis 8 directions",
-        ["cal.ret.desc"] = "Poussez le stick à fond vers un des ronds, accompagnez-le doucement vers le centre, puis lâchez-le complètement jusqu'à ce que le rond se remplisse (moins d'une seconde). Faites les 8 directions, dans l'ordre que vous voulez, avec les deux sticks. Si un rond se vide à la fin, refaites cette direction : le doigt était sans doute resté dessus.",
+        ["cal.ret.step"] = "Étape 2/3 — Poussez chaque stick dans 8 directions, puis lâchez-le",
+        ["cal.ret.desc"] = "Touchez chaque zone du bord en poussant jusqu'à la butée, comme en jeu, sans forcer. La zone devient jaune : ramenez le stick au centre en suivant la ligne, puis lâchez-le complètement. Elle devient turquoise au bout d'une demi-seconde. L'ordre est libre, avec les deux sticks. Une zone qui redevient grise est à refaire : le doigt était sans doute resté dessus.",
         ["cal.ret.skip"] = "Passer cette étape", ["cal.ret.skip.hint"] = "Un stick dont les 8 directions sont faites garde son centre précis ; l'autre utilise sa simple position de repos.",
         ["cal.ret.title"] = "Retour au centre :", ["cal.ret.none"] = "non mesuré, centre pris sur un seul relâché",
         ["cal.ret.result"] = "le stick s'arrête jusqu'à {0} % du centre   ·   un seul relâché aurait décalé le centre de {1} %",
@@ -169,7 +168,7 @@ public static partial class Strings
         ["home.opendiag"] = "Ouvrir Diagnostic",
         ["mode.title"] = "Mode d'affichage",
         ["mode.adv"] = "Mode avancé",
-        ["mode.adv.hint"] = "Affiche la zone morte externe, les gains X/Y, les courbes personnalisées et la section Performance. Passer en mode simple ne change aucun réglage.",
+        ["mode.adv.hint"] = "Affiche la zone morte externe, les gains X/Y, les courbes personnalisées, la section Performance et les filtres de l'onglet Calibration. Passer en mode simple ne change aucun réglage.",
         ["prof.confirmreplace"] = "Le profil « {0} » a des modifications non enregistrées. Les remplacer ? (vous pourrez annuler juste après)",
         ["prof.modified"] = "modifié",
         ["prof.undone"] = "Retour au profil précédent.",
@@ -202,39 +201,35 @@ public static partial class Strings
         ["wiz.activate"] = "Activer",
         ["wiz.retry"] = "Réessayer",
         ["wiz.step"] = "Étape {0} sur {1}",
-        ["wiz.required"] = "nécessaire",
-        ["wiz.recommended"] = "recommandé",
-        ["wiz.s1.title"] = "Composants",
-        ["wiz.s2.title"] = "Choisir la manette",
-        ["wiz.s3.title"] = "Choisir un profil de départ",
-        ["wiz.s4.title"] = "Activer",
-        ["wiz.s5.title"] = "Tester",
-        ["wiz.s1.intro"] = "ProInput a besoin de quelques composants. Seuls les droits administrateur sont indispensables pour continuer ; les autres sont expliqués.",
-        ["wiz.admin.ok"] = "ProInput s'exécute avec les droits nécessaires pour installer et configurer les pilotes.",
-        ["wiz.hm.ok"] = "Le pilote de manette virtuelle est installé.",
-        ["wiz.hm.why"] = "Crée la manette Xbox 360 virtuelle que voient les jeux. Il sera installé à l'activation (étape 4), après votre accord.",
-        ["wiz.hh.ok"] = "HidHide est installé.",
-        ["wiz.hh.why"] = "Cache la manette réelle aux jeux pour éviter la double entrée. Sans lui, les jeux verront deux manettes.",
-        ["wiz.s2.intro"] = "Choisissez la manette à utiliser. Les manettes virtuelles ne sont jamais proposées.",
-        ["wiz.s2.move"] = "Bougez un stick ou appuyez sur un bouton pour la reconnaître…",
-        ["wiz.s2.moved"] = "Mouvement détecté : c'est la bonne manette.",
+       
+       
+       
+       
+       
+       
+       
+       
+       
+       
+       
+       
+       
+       
+       
         ["wiz.s2.openfail"] = "Impossible d'ouvrir cette manette.",
-        ["wiz.s2.hint"] = "Vous pouvez continuer sans mouvement détecté, mais vérifiez alors que c'est bien la bonne manette.",
-        ["wiz.s3.intro"] = "Commencez avec le profil natif (aucun traitement particulier), ou choisissez un profil prêt à l'emploi. Vous pourrez tout changer ensuite.",
-        ["wiz.s3.rec"] = "recommandé pour commencer",
-        ["wiz.s3.note"] = "Aucun profil ne garantit de meilleurs résultats à tout le monde : essayez, comparez, gardez ce qui vous convient.",
-        ["wiz.s4.intro"] = "L'activation va modifier le système de façon réversible :",
-        ["wiz.s4.a1"] = "installer le pilote de manette virtuelle HIDMaestro s'il est absent",
-        ["wiz.s4.a2"] = "masquer la manette réelle avec HidHide (si installé et activé dans les réglages)",
-        ["wiz.s4.a3"] = "créer la manette Xbox 360 virtuelle puis vérifier ce que voient les jeux",
+       
+       
+       
+       
+       
+       
+       
         ["wiz.s4.undo"] = "Tout est annulé à l'arrêt, et ProInput Recovery permet de récupérer la manette si quelque chose se passe mal.",
-        ["wiz.s4.done"] = "Manette virtuelle active.",
         ["wiz.s4.notstarted"] = "La manette virtuelle n'a pas démarré.",
-        ["wiz.s5.intro"] = "Bougez les sticks : l'entrée brute, la sortie calculée et l'état de la sortie virtuelle s'affichent en direct.",
-        ["wiz.s5.raw"] = "Entrée brute",
-        ["wiz.s5.calc"] = "Sortie calculée",
-        ["wiz.s5.virt"] = "Sortie virtuelle",
-        ["wiz.s5.help"] = "En cas de problème : page Diagnostic (rapport exportable) ou ProInput Recovery depuis le menu Démarrer.",
+       
+       
+       
+       
         ["msg.busy"] = "Une autre opération est en cours (activation, arrêt, correction ou test). Attendez qu'elle se termine.",
         ["msg.rollback.incomplete"] = "Les modifications faites par cette tentative ont été annulées, sauf :\n{0}\n\nOuvrez « ProInput Recovery » (menu Démarrer ou page Diagnostic) pour terminer la restauration.",
         ["msg.cleanup.incomplete"] = "Tout n'a pas pu être remis en état :\n{0}\n\nOuvrez « ProInput Recovery » (menu Démarrer ou page Diagnostic) pour terminer la restauration.",
@@ -309,8 +304,7 @@ public static partial class Strings
         ["msg.askstartup"] = "La manette virtuelle fonctionne. Lancer ProInput automatiquement au démarrage de Windows ?\n\nIl démarrera en arrière-plan et activera la manette dès qu'elle est branchée. Modifiable dans Paramètres.",
         ["msg.startup_on"] = "ProInput démarrera avec Windows.",
         ["set.drvboost"] = "Priorité accrue du pilote de la manette virtuelle", ["set.drvboost.desc"] = "Optionnel : réduit parfois la gigue de livraison, mais prend du temps processeur au jeu. Rétabli à l'arrêt.", ["set.startup.fix"] = "Créer / réparer la tâche maintenant", ["set.startup.present"] = "Tâche de démarrage : présente", ["set.startup.absent"] = "Tâche de démarrage : ABSENTE", ["set.startup.ok"] = "La tâche de démarrage est créée.", ["err.hidhide.access"] = "Impossible de cacher la manette réelle (HidHide). Causes possibles :\n• Le pilote HidHide vient d'être installé : redémarrez le PC, puis relancez ProInput.\n• ProInput n'a pas les droits administrateur : relancez-le et acceptez la fenêtre d'autorisation (ou clic droit sur l'icône, « Exécuter en tant qu'administrateur »).\n• Un antivirus ou une stratégie de sécurité bloque HidHide : ajoutez ProInput et HidHide à ses exceptions.\nSi le problème continue, ouvrez la page Diagnostic et envoyez le rapport avec le fichier journal à l'auteur.", ["set.about"] = "À propos", ["set.notaffiliated"] = "Projet indépendant, sans lien avec Psyonix/Epic Games, Microsoft, Sony, Flydigi ni GameSir. Les marques citées appartiennent à leurs propriétaires.", ["set.licenses"] = "Licences des composants",
-        ["wiz.title"] = "Première configuration", ["wiz.done"] = "Terminer",
-
+        ["wiz.title"] = "Première configuration",
         ["tune.curve.graph"] = "Courbe de sensibilité (entrée → sortie)", ["tune.graph.in"] = "Entrée", ["tune.graph.out"] = "Sortie",
         ["tune.shapeset"] = "Forme des zones mortes", ["tune.shapeset.hint"] = "Applique la même forme à la zone morte centrale et à la zone externe.",
         ["tune.preset.circular"] = "Circulaire", ["tune.preset.square"] = "Carrée", ["tune.preset.cross"] = "Croix", ["tune.preset.native"] = "Native",
@@ -373,7 +367,7 @@ public static partial class Strings
         ["msg.hidehide_missing"] = "HidHide n'est pas installé : la manette réelle restera visible dans les jeux.",
         ["msg.allowlist_apps"] = "Ces applications voient encore la vraie manette : {0}.",
         ["msg.allowlist_long"] = "HidHide laisse ces applications voir la vraie manette :\n{0}\n\nChacune voit donc deux manettes (la vraie et celle de ProInput). C'est souvent un reste de DS4Windows, qui demande d'y ajouter les jeux et Steam. Steam autorisé recrée aussi la vraie manette pour les jeux via Steam Input.\n\nPour n'avoir qu'une manette : ouvrez « HidHide Configuration Client », onglet Applications, et retirez les jeux et Steam (gardez ProInput). ProInput ne modifie jamais cette liste lui-même.",
-        ["msg.hidehide_missing_long"] = "HidHide n'est pas installé : les jeux voient deux manettes, la vraie et celle de ProInput.\n\nPour la masquer, cliquez sur « Installer » à côté de HidHide sur la page Accueil, puis redémarrez le PC.\n\nSans HidHide, ProInput fonctionne mais ne peut pas cacher la vraie manette.",
+        ["msg.hidehide_missing_long"] = "HidHide n'est pas installé : les jeux voient deux manettes, la vraie et celle de ProInput.\n\nPour la masquer, cliquez sur « Terminer l'installation » sur la page Accueil.\n\nSans HidHide, ProInput fonctionne mais ne peut pas cacher la vraie manette.",
         ["msg.reboot_needed"] = "Windows demande un redémarrage pour finir le masquage de la manette : redémarrez le PC puis réactivez.", ["msg.persist_reboot"] = "La Vader utilise XInput : Windows doit redémarrer UNE fois pour finir le masquage. Redémarrez le PC. Le masquage reste actif entre les lancements (Diagnostic → Annuler pour rétablir la manette réelle).", ["msg.pad_reboot"] = "Windows doit redémarrer pour finir de masquer cette manette. Redémarrez le PC (ou débranchez puis rebranchez la manette), puis cliquez sur Activer. Le masquage est conservé ; Diagnostic → Annuler pour revenir en arrière.", ["msg.replug"] = "Débranchez puis rebranchez la manette maintenant : l'activation continuera toute seule.", ["msg.hidden_ok"] = "Manette réelle masquée ({0} éléments).", ["msg.hide_none"] = "Aucun élément à masquer n'a été trouvé pour cette manette.", ["msg.hide_generic"] = "La manette n'a pas pu être masquée : Windows la présente comme une manette Xbox générique (045E:02FF) et sa vraie identité n'a pas pu être lue. Elle reste visible à côté de la manette virtuelle. Débranchez les autres manettes, rebranchez celle-ci en filaire, puis réactivez ; si le problème continue, envoyez un rapport de diagnostic.",
         ["msg.restart_dev"] = "Pour que le masquage s'applique, la manette va être réinitialisée une seconde.",
         ["msg.rumble_lost"] = "Vibrations non transmises (manette incompatible).",
@@ -484,7 +478,7 @@ public static partial class Strings
         ["tour.calibration.2.title"] = "Une calibration par manette",
         ["tour.calibration.2.text"] = "Chaque calibration a un nom et reste séparée des profils. Elle s'applique donc quel que soit le profil chargé.",
         ["tour.calibration.3.title"] = "La calibration guidée",
-        ["tour.calibration.3.text"] = "Trois étapes : lâchez les sticks, ramenez-les au centre depuis 8 directions, puis faites 3 tours complets avec chacun.",
+        ["tour.calibration.3.text"] = "Trois étapes : lâchez les sticks, poussez-les dans 8 directions en les ramenant au centre, puis faites 3 tours complets avec chacun.",
         ["tour.calibration.4.title"] = "Trois corrections au choix",
         ["tour.calibration.4.text"] = "À la fin, choisissez : corriger le centre, rendre le contour circulaire, ajouter la zone morte conseillée. Chacune est indépendante.",
         ["tour.calibration.5.title"] = "Commencez par le centre",
@@ -550,7 +544,6 @@ public static partial class Strings
         ["home.step3"] = "3. Activate and verify", ["home.step3.desc"] = "The app checks by itself that the game sees only one controller.",
         ["comp.admin"] = "Administrator rights", ["comp.hidmaestro"] = "Virtual controller driver (HIDMaestro)", ["comp.hidhide"] = "Real controller hiding (HidHide)",
         ["comp.ok"] = "Ready", ["comp.missing"] = "Missing", ["comp.installed"] = "Installed", ["comp.notinstalled"] = "Not installed yet",
-        ["comp.install"] = "Install", ["comp.installing"] = "Installing…", ["comp.reboot"] = "Restart Windows to finish installing HidHide.",
         ["comp.installfail"] = "Installation failed. See the log in Diagnostics.", ["comp.nofile"] = "Installer not found in the \"redist\" folder.",
         ["comp.driver_note"] = "The HIDMaestro driver installs on first start. Windows may ask for permission: this is normal (local self-signed certificate; Secure Boot is not disabled).",
         ["tune.title"] = "Stick tuning", ["tune.left"] = "Left stick", ["tune.right"] = "Right stick", ["tune.link"] = "Link both sticks",
@@ -566,8 +559,8 @@ public static partial class Strings
         ["tune.advanced"] = "Advanced", ["tune.rates.hint"] = "Pick your pad's polling rate. Up to 2000 Hz, ProInput reads twice as fast (1000 Hz → 2000 reads/s) so a state is never read late; at 4000 and 8000 Hz it reads as often as the pad sends (4000 and 8000 reads/s). This does not change USB polling (see overclocking below). \"Automatic\" output sends a state at every change (it is not a 0 Hz rate; from a 4000 Hz read rate, at most 2000 a second); \"Native\" resolution keeps the original precision but every other setting still applies.",
         ["cal.title"] = "Guided calibration", ["cal.intro"] = "Fixes a stick whose centre is offset (stable drift) and measures its real travel. It cannot repair a worn potentiometer.",
         // return-to-centre step
-        ["cal.ret.step"] = "Step 2/3 — Bring each stick back to the centre from 8 directions",
-        ["cal.ret.desc"] = "Push the stick fully towards one of the circles, guide it gently back to the centre, then let go completely until the circle fills in (less than a second). Do all 8 directions, in any order, with both sticks. If a circle empties at the end, do that direction again: a finger was probably left on the stick.",
+        ["cal.ret.step"] = "Step 2/3 — Push each stick in 8 directions, then let it go",
+        ["cal.ret.desc"] = "Touch each zone of the edge by pushing up to the stop, the way you play, without forcing. The zone turns yellow: bring the stick back to the centre along the line, then let it go completely. It turns turquoise after half a second. In any order, with both sticks. A zone that turns grey again has to be done again: the finger was probably still on the stick.",
         ["cal.ret.skip"] = "Skip this step", ["cal.ret.skip.hint"] = "A stick with all 8 directions done keeps its precise centre; the other uses its plain rest position.",
         ["cal.ret.title"] = "Return to the centre:", ["cal.ret.none"] = "not measured, centre taken from a single release",
         ["cal.ret.result"] = "the stick stops up to {0} % away from the centre   ·   a single release would have put the centre {1} % off",
@@ -698,7 +691,7 @@ public static partial class Strings
         ["home.opendiag"] = "Open Diagnostic",
         ["mode.title"] = "Display mode",
         ["mode.adv"] = "Advanced mode",
-        ["mode.adv.hint"] = "Shows the outer dead zone, X/Y gains, custom curves and the Performance section. Switching to simple mode changes no setting.",
+        ["mode.adv.hint"] = "Shows the outer dead zone, X/Y gains, custom curves, the Performance section and the filters of the Calibration tab. Switching to simple mode changes no setting.",
         ["prof.confirmreplace"] = "Profile \"{0}\" has unsaved changes. Replace them? (you can undo right after)",
         ["prof.modified"] = "modified",
         ["prof.undone"] = "Back to the previous profile.",
@@ -731,39 +724,35 @@ public static partial class Strings
         ["wiz.activate"] = "Activate",
         ["wiz.retry"] = "Try again",
         ["wiz.step"] = "Step {0} of {1}",
-        ["wiz.required"] = "required",
-        ["wiz.recommended"] = "recommended",
-        ["wiz.s1.title"] = "Components",
-        ["wiz.s2.title"] = "Choose the controller",
-        ["wiz.s3.title"] = "Pick a starting profile",
-        ["wiz.s4.title"] = "Activate",
-        ["wiz.s5.title"] = "Test",
-        ["wiz.s1.intro"] = "ProInput needs a few components. Only administrator rights are mandatory to continue; the others are explained.",
-        ["wiz.admin.ok"] = "ProInput runs with the rights needed to install and configure drivers.",
-        ["wiz.hm.ok"] = "The virtual pad driver is installed.",
-        ["wiz.hm.why"] = "Creates the virtual Xbox 360 controller that games see. It will be installed at activation (step 4), after your agreement.",
-        ["wiz.hh.ok"] = "HidHide is installed.",
-        ["wiz.hh.why"] = "Hides the real controller from games to avoid double input. Without it, games will see two controllers.",
-        ["wiz.s2.intro"] = "Choose the controller to use. Virtual controllers are never offered.",
-        ["wiz.s2.move"] = "Move a stick or press a button to recognise it…",
-        ["wiz.s2.moved"] = "Movement detected: this is the right controller.",
+       
+       
+       
+       
+       
+       
+       
+       
+       
+       
+       
+       
+       
+       
+       
         ["wiz.s2.openfail"] = "This controller could not be opened.",
-        ["wiz.s2.hint"] = "You can continue without detected movement, but then make sure it is the right controller.",
-        ["wiz.s3.intro"] = "Start with the native profile (no particular processing), or pick a ready-made one. You can change everything afterwards.",
-        ["wiz.s3.rec"] = "recommended to start",
-        ["wiz.s3.note"] = "No profile is guaranteed to be better for everyone: try, compare, keep what suits you.",
-        ["wiz.s4.intro"] = "Activation will change the system, reversibly:",
-        ["wiz.s4.a1"] = "install the HIDMaestro virtual pad driver if missing",
-        ["wiz.s4.a2"] = "hide the real controller with HidHide (if installed and enabled in settings)",
-        ["wiz.s4.a3"] = "create the virtual Xbox 360 controller, then check what games see",
+       
+       
+       
+       
+       
+       
+       
         ["wiz.s4.undo"] = "Everything is undone when you stop, and ProInput Recovery gets the controller back if something goes wrong.",
-        ["wiz.s4.done"] = "Virtual controller active.",
         ["wiz.s4.notstarted"] = "The virtual controller did not start.",
-        ["wiz.s5.intro"] = "Move the sticks: the raw input, the computed output and the virtual output status are shown live.",
-        ["wiz.s5.raw"] = "Raw input",
-        ["wiz.s5.calc"] = "Computed output",
-        ["wiz.s5.virt"] = "Virtual output",
-        ["wiz.s5.help"] = "If something is wrong: Diagnostic page (exportable report) or ProInput Recovery from the Start menu.",
+       
+       
+       
+       
         ["msg.busy"] = "Another operation is running (activation, stop, fix or test). Wait for it to finish.",
         ["msg.rollback.incomplete"] = "What this attempt changed was undone, except:\n{0}\n\nOpen \"ProInput Recovery\" (Start menu or Diagnostic page) to finish the restore.",
         ["msg.cleanup.incomplete"] = "Not everything could be put back:\n{0}\n\nOpen \"ProInput Recovery\" (Start menu or Diagnostic page) to finish the restore.",
@@ -838,8 +827,7 @@ public static partial class Strings
         ["msg.askstartup"] = "The virtual controller works. Launch ProInput automatically when Windows starts?\n\nIt will start in the background and activate the pad as soon as it is plugged in. You can change this in Settings.",
         ["msg.startup_on"] = "ProInput will start with Windows.",
         ["set.drvboost"] = "Raise the virtual pad driver's priority", ["set.drvboost.desc"] = "Optional: can reduce delivery jitter but takes CPU time from the game. Restored on stop.", ["set.startup.fix"] = "Create / repair the task now", ["set.startup.present"] = "Startup task: present", ["set.startup.absent"] = "Startup task: MISSING", ["set.startup.ok"] = "The startup task has been created.", ["err.hidhide.access"] = "Could not hide the real controller (HidHide). Possible causes:\n• The HidHide driver was just installed: restart the PC, then relaunch ProInput.\n• ProInput does not have administrator rights: relaunch it and accept the permission prompt (or right-click the icon, \"Run as administrator\").\n• An antivirus or security policy is blocking HidHide: add ProInput and HidHide to its exceptions.\nIf the problem continues, open the Diagnostic page and send the report with the log file to the author.", ["set.about"] = "About", ["set.notaffiliated"] = "Independent project, not affiliated with Psyonix/Epic Games, Microsoft, Sony, Flydigi or GameSir. Trademarks belong to their owners.", ["set.licenses"] = "Component licences",
-        ["wiz.title"] = "First setup", ["wiz.done"] = "Finish",
-
+        ["wiz.title"] = "First setup",
         ["tune.curve.graph"] = "Sensitivity curve (input → output)", ["tune.graph.in"] = "Input", ["tune.graph.out"] = "Output",
         ["tune.shapeset"] = "Dead zone shape", ["tune.shapeset.hint"] = "Applies the same shape to the inner dead zone and the outer zone.",
         ["tune.preset.circular"] = "Circular", ["tune.preset.square"] = "Square", ["tune.preset.cross"] = "Cross", ["tune.preset.native"] = "Native",
@@ -902,7 +890,7 @@ public static partial class Strings
         ["msg.hidehide_missing"] = "HidHide is not installed: the real controller will stay visible in games.",
         ["msg.allowlist_apps"] = "These applications still see the real controller: {0}.",
         ["msg.allowlist_long"] = "HidHide lets these applications see the real controller:\n{0}\n\nEach of them therefore sees two controllers (the real one and ProInput's). This is often left over from DS4Windows, which asks to add games and Steam there. An allowed Steam also re-creates the real controller for games through Steam Input.\n\nTo have a single controller: open \"HidHide Configuration Client\", Applications tab, and remove the games and Steam (keep ProInput). ProInput never changes this list itself.",
-        ["msg.hidehide_missing_long"] = "HidHide is not installed: games see two controllers, the real one and ProInput's.\n\nTo hide it, click \"Install\" next to HidHide on the Home page, then restart the PC.\n\nWithout HidHide, ProInput works but cannot hide the real controller.",
+        ["msg.hidehide_missing_long"] = "HidHide is not installed: games see two controllers, the real one and ProInput's.\n\nTo hide it, click \"Finish the installation\" on the Home page.\n\nWithout HidHide, ProInput works but cannot hide the real controller.",
         ["msg.reboot_needed"] = "Windows needs a restart to finish hiding the controller: restart the PC, then activate again.", ["msg.persist_reboot"] = "This pad uses XInput: Windows must restart ONCE to finish hiding it. Restart the PC. Hiding stays active between launches (Diagnostics → Undo to bring the real pad back).", ["msg.pad_reboot"] = "Windows must restart to finish hiding this controller. Restart the PC (or unplug and replug the pad), then click Activate. Hiding is kept; Diagnostics → Undo reverts it.", ["msg.replug"] = "Unplug and replug the controller now: activation will continue by itself.", ["msg.hidden_ok"] = "Real controller hidden ({0} items).", ["msg.hide_none"] = "Nothing to hide was found for this controller.", ["msg.hide_generic"] = "The controller could not be hidden: Windows presents it as a generic Xbox controller (045E:02FF) and its real identity could not be read. It stays visible next to the virtual pad. Unplug the other controllers, plug this one in by cable, then activate again; if it goes on, send a diagnostic report.",
         ["msg.restart_dev"] = "For hiding to take effect, the controller will be reset for a second.",
         ["msg.rumble_lost"] = "Rumble not forwarded (incompatible controller).",
@@ -1013,7 +1001,7 @@ public static partial class Strings
         ["tour.calibration.2.title"] = "One calibration per controller",
         ["tour.calibration.2.text"] = "Each calibration has a name and is kept apart from the profiles, so it applies whichever profile is loaded.",
         ["tour.calibration.3.title"] = "Guided calibration",
-        ["tour.calibration.3.text"] = "Three steps: let go of the sticks, bring them back to the centre from 8 directions, then make 3 full turns with each.",
+        ["tour.calibration.3.text"] = "Three steps: let the sticks go, push them in 8 directions and bring them back to the centre, then make 3 full turns with each.",
         ["tour.calibration.4.title"] = "Three corrections to choose from",
         ["tour.calibration.4.text"] = "At the end, choose: correct the centre, make the outline circular, add the recommended dead zone. Each one is independent.",
         ["tour.calibration.5.title"] = "Start with the centre",

@@ -52,6 +52,18 @@ internal sealed partial class Bridge : IDisposable
     public ExtraButtons Extras { get => extras; set => extras = value ?? ExtraButtons.None; }
     /// <summary>The pad type the running virtual pad presents (the wanted one when none is running).</summary>
     public VirtualPadInfo ActivePad => ctrl != null ? activePad : wantedPad;
+    // a profile chosen from the pad (see ShortcutGate): the loop only knows which button stands for which profile
+    volatile ShortcutMap shortcuts = ShortcutMap.Empty;
+    public ShortcutMap Shortcuts { get => shortcuts; set => shortcuts = value ?? ShortcutMap.Empty; }
+    /// <summary>A profile shortcut was pressed on the pad (raised on a pool thread, with the profile's id).</summary>
+    public event Action<string>? ShortcutPressed;
+    void RaiseShortcut(string profile) => ThreadPool.QueueUserWorkItem(_ => { try { ShortcutPressed?.Invoke(profile); } catch (Exception e) { Log.Handled("Profile shortcut", e); } });
+    /// <summary>One short vibration of the real pad, to confirm (while the virtual pad runs).</summary>
+    public void Pulse() => pulseWanted = true;
+    volatile bool pulseWanted;
+    /// <summary>All positions of the sticks for a measurement on screen; one at a time.</summary>
+    public StickFeed Feed => feed ??= new(this);
+    StickFeed? feed;
     /// <summary>The window is hidden (notification area): the preview loop drops to a trickle.</summary>
     public volatile bool Background;
     public volatile bool DriverBoost;

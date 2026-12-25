@@ -36,7 +36,7 @@ internal sealed partial class Session : IDisposable
         Settings = s;
         Bridge = new Bridge(s.SourceMode) { DriverBoost = s.DriverBoost, InputPriority = s.InputPriority, PerfModeLevel = s.PerfMode, ButtonsImmediate = s.ButtonsImmediate, VirtualPad = VirtualPads.Parse(s.VirtualPad), Extras = s.Extras, PreferredCore = s.PreferredCore, SdlPumpThread = s.SdlPumpThread };
         Bridge.Faulted += OnBridgeFaulted;
-        RefreshComponents();
+        Bridge.Shortcuts = new ShortcutMap(s.Switch); RefreshComponents();
         LoadCalibrations();      // before the working profile: the first time, it reads what earlier versions stored in it
         if (ProfileStore.LoadCurrent(AppPaths.CurrentFile) is { } cur)
         {   // restart exactly as the app was closed; "modified" is measured against the saved profile of that name when it can be found
@@ -44,6 +44,7 @@ internal sealed partial class Session : IDisposable
             Bridge.Settings = cur.Profile;
         }
         else { ApplyProfile(Profile.Default, Loc.T("preset.native")); undo = null; }
+        LoadAside(); watch = new GameWatch(s.Switch.Game, s.Switch.Usual);
     }
 
 
@@ -52,6 +53,7 @@ internal sealed partial class Session : IDisposable
         Settings = f(Settings); Settings.Save(); Bridge.ForwardRumble = Settings.ForwardRumble; Bridge.DriverBoost = Settings.DriverBoost; Bridge.InputPriority = Settings.InputPriority;
         Bridge.PerfModeLevel = Settings.PerfMode; Bridge.ButtonsImmediate = Settings.ButtonsImmediate;
         Bridge.Extras = Settings.Extras; Bridge.PreferredCore = Settings.PreferredCore; Bridge.SdlPumpThread = Settings.SdlPumpThread; Bridge.VirtualPad = VirtualPads.Parse(Settings.VirtualPad);
+        Bridge.Shortcuts = new ShortcutMap(Settings.Switch);
     }
 
     /// <summary>The virtual pad was dropped because the driver failed (or the engine crashed): lift the cloak on the real pad and give the power plan back,

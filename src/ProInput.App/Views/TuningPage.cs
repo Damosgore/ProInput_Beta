@@ -178,7 +178,7 @@ internal sealed class TuningPage : Grid
         trig.ColumnDefinitions.Add(new ColumnDefinition()); trig.ColumnDefinitions.Add(new ColumnDefinition());
         SetColumn(rt, 1); trig.Children.Add(lt); trig.Children.Add(rt);
 
-        var page = Ui.Stack(Ui.Title("tune.title"), new Border { Height = 6 }, Ui.Mark(advanced, "tune.advanced"), new Border { Height = 6 }, Ui.Mark(Ui.Stack(link, Ui.Label(Loc.T("tune.link.hint"), 11, false, Ui.Muted)), "tune.link"), new Border { Height = 8 }, sticks,
+        var page = Ui.Stack(Ui.Title("tune.title"), new Border { Height = 6 }, Ui.Row(Ui.Btn(Loc.T("guide.open"), (_, _) => OpenGuide())), Ui.Label(Loc.T("guide.open.hint"), 12, false, Ui.Muted), new Border { Height = 6 }, Ui.Mark(advanced, "tune.advanced"), new Border { Height = 6 }, Ui.Mark(Ui.Stack(link, Ui.Label(Loc.T("tune.link.hint"), 11, false, Ui.Muted)), "tune.link"), new Border { Height = 8 }, sticks,
             Ui.Mark(Ui.Card(Ui.Stack(Ui.H2("tune.triggers"), linkTriggers, trig)), "tune.triggers"), rates);
         Children.Add(Ui.Scroll(page));
 
@@ -193,6 +193,13 @@ internal sealed class TuningPage : Grid
         // so a later edit of one slider can never write back stale values.
         session.ProfileChanged += origin => { if (origin != "tuning") Dispatcher.BeginInvoke(() => Reload()); };
         session.ModeChanged += () => Dispatcher.BeginInvoke(() => ApplyMode());
+    }
+
+    static TuneGuideWindow? guide;
+    void OpenGuide()
+    {
+        if (guide is { IsVisible: true } open) { open.Activate(); return; }
+        guide = new TuneGuideWindow(session) { Owner = Window.GetWindow(this) }; guide.Closed += (_, _) => guide = null; guide.Show();
     }
 
     void ApplyMode()

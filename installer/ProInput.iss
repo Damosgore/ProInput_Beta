@@ -41,6 +41,7 @@ Type: files; Name: "{app}\RLInputLab.Core.pdb"
 Type: files; Name: "{autodesktop}\RL Input Lab.lnk"
 [UninstallRun]
 Filename: "schtasks.exe"; Parameters: "/Delete /TN ProInput /F"; Flags: runhidden; RunOnceId: "DelTask"
+Filename: "schtasks.exe"; Parameters: "/Delete /TN ProInputSetup /F"; Flags: runhidden; RunOnceId: "DelSetupTask"
 [Run]
 Filename: "{app}\ProInput.exe"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent shellexec
 ; update started from ProInput itself (Services\Updater.cs): silent, and ProInput comes back at the end

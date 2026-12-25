@@ -778,8 +778,12 @@ Test("every text key used in the code exists in both languages", () =>
     foreach (var f in Directory.EnumerateFiles(Path.Combine(root!, "src"), "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) && !f.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar)))
         foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f), "(?:Loc\\.T|Ui\\.H2|Ui\\.Title)\\(\\s*\"([a-zA-Z0-9_.]+)\""))
             if (!m.Groups[1].Value.EndsWith('.') && m.Groups[1].Value != "key") used.Add(m.Groups[1].Value);
-    for (int i = 1; i <= 5; i++) used.Add($"wiz.s{i}.title");
-    used.Remove("wiz.s");
+    foreach (var k in Enum.GetValues<SetupStep>()) used.Add($"setup.{k.ToString().ToLowerInvariant()}.title");
+    foreach (var k in new[] { "dead", "anti", "feel", "shape", "save" }) { used.Add($"guide.{k}.title"); used.Add($"guide.{k}.text"); }
+    foreach (var k in Enum.GetValues<HealthPhase>().Where(k => k is not (HealthPhase.Idle or HealthPhase.Done))) { used.Add("hlt." + k.ToString().ToLowerInvariant()); used.Add($"hlt.{k.ToString().ToLowerInvariant()}.text"); }
+    foreach (var m in StickHealth.Measures) { used.Add($"hlt.{m.Id}.name"); used.Add("hlt.tip." + m.Id); }
+    foreach (var k in Enum.GetValues<HealthLevel>()) used.Add("hlt.level." + k.ToString().ToLowerInvariant()); foreach (var k in Enum.GetValues<ShareError>().Skip(1)) used.Add("share.err." + k.ToString().ToLowerInvariant());
+    used.UnionWith(["setup.doing.hm", "setup.doing.hh", "setup.doing.check"]); used.RemoveWhere(k => k is "hlt" or "guide" or "setup");
     var missing = used.Where(k => !Strings.Fr.ContainsKey(k) || !Strings.En.ContainsKey(k)).Order().ToList();
     True(missing.Count == 0, string.Join(", ", missing));
 });
@@ -1734,6 +1738,12 @@ Test("touched during the rest: starts again; history kept by pad, newest first",
     var h = new HealthSession(); h.Start(0); for (int i = 0; i < 2100; i++) h.Feed(i * .004, new(i == 900 ? .5 : 0, 0), default); True(h.Phase == HealthPhase.Rest && h.Moved && h.Progress(8.4) < .1, h.Phase + " " + h.Progress(8.4));
     var s = new StickHealth(0, 0, 1, 0, 0, 0); var y = new HealthHistory(); for (int i = 0; i < 70; i++) y = y.Add(new(new DateTime(2026, 1, 1).AddDays(i), i % 2 == 0 ? "a" : "b", "Pad", s, s)); True(y.Records.Count == HealthHistory.Most && y.Of("a").First().Date > y.Of("a").Last().Date);
     var path = Path.Combine(Path.GetTempPath(), "proinput-health-" + Environment.ProcessId + ".json"); try { True(y.SaveTo(path) == null && HealthHistory.Load(path).Records.Count == 60); File.WriteAllText(path, "{"); True(HealthHistory.Load(path).Records.Count == 0); } finally { File.Delete(path); } True(HealthHistory.Load(path).Records.Count == 0);
+});
+Test("guided tuning: each answer gives a valid stick, cautious values", () =>
+{
+    True(GuidedTuning.DeadFor(0) == 0 && Near(GuidedTuning.DeadFor(.02), .035) && GuidedTuning.DeadFor(.9) == .3); var s = new Stick(Dead: .05, Bits: 8, CurveType: CurveKind.Custom, CurvePoints: CurvePoints.Default);
+    for (int i = 0; i < 4; i++) { var k = GuidedTuning.WithShape(s, i); True(k.Valid && GuidedTuning.ShapeOf(k) == i && k.Dead == .05 && k.Bits == 8, "shape " + i); } True(GuidedTuning.ShapeOf(new Stick()) == -1);
+    double At(int feel) => Engine.Apply(new(.3, 0), GuidedTuning.WithFeel(new Stick(), feel)).X; True(At(0) < At(1) && At(1) < At(2) && Near(At(1), .3));
 });
 Console.WriteLine("First installation");
 Test("the assistant opens at the right step", () =>

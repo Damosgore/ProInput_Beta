@@ -31,6 +31,7 @@ internal sealed class MainWindow : Window
         Background = Ui.Bg; Foreground = Ui.Text;
         BuildShell(); ApplyTextSize();
         session.Changed += () => Dispatcher.BeginInvoke(RefreshHeader);
+        session.Bridge.ShortcutPressed += id => Dispatcher.BeginInvoke(DispatcherPriority.Send, () => SwitchProfile(id, true));
         session.ProfileRejected += _ => Dispatcher.BeginInvoke(() => Toast("▲ " + Loc.T("tune.rejected")));
         session.SaveFailed += err => Dispatcher.BeginInvoke(() => Toast(err == null ? "" : "▲ " + Loc.T("dash.saveerror", err)));
         timer.Tick += (_, _) => OnTick(); timer.Start();
@@ -44,10 +45,22 @@ internal sealed class MainWindow : Window
     {
         await session.Bridge.Scan(); SyncDevices(true);
         if (session.RecoveryNotice is { } notice) { if (IsVisible) Ui.Error(notice); else tray?.Balloon(notice); }
-        if (IsVisible && !session.Settings.FirstRunDone && session.Settings.LastPad == null && !session.Settings.AcceptedDriverNotice) { assistantOpen = true; _ = Dispatcher.BeginInvoke(OpenWizard); }   // new user: offer the guided setup once
+        var general = session.Settings.General; bool isNew = IsVisible && !general.FirstRunDone && session.Settings.LastPad == null && !general.AcceptedDriverNotice, resume = general.SetupPending;      // new user, or an installation to go on with after the restart
+        if (isNew || resume) { assistantOpen = true; if (!IsVisible) ShowFromTray(); _ = Dispatcher.BeginInvoke(OpenWizard); }
         await TryAutoActivateAsync();
-        started = true; OfferTour();
+        started = true; OfferTour(); gameTimer.Tick += (_, _) => { if (!closing && !session.Busy && session.LookAtGames() is { } id) SwitchProfile(id, false); }; gameTimer.Start();
         AfterUpdate(); updateTimer.Tick += async (_, _) => { updateTimer.Interval = TimeSpan.FromMinutes(30); if (session.Settings.Updates.Check && updater.Due) await updater.CheckAsync(true); }; updateTimer.Start();
+    }
+
+    // ---- profile from the pad or with the game ----
+    readonly DispatcherTimer gameTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+
+    void SwitchProfile(string id, bool fromPad)
+    {
+        if (closing) return;
+        bool ok = session.SwitchTo(id); string name = Session.NameOf(id); ProfileFlash.Say(ok ? name : Loc.T("sw.missing", name), ok); if (!ok) return;
+        if (fromPad && session.Settings.Switch.Rumble) session.Bridge.Pulse();
+        Log.Info($"Profile {(fromPad ? "from the pad" : "with the game")}: {name}"); RefreshHeader();
     }
 
     // ---- updates ----
@@ -163,13 +176,13 @@ internal sealed class MainWindow : Window
         if (hidHideMissingShown || !warnings.Contains("msg.hidehide_missing")) return;
         hidHideMissingShown = true;
         Ui.Info(Loc.T("msg.hidehide_missing_long"));
-        Navigate("home");
+        Navigate("home");      // where the banner finishes the installation
     }
 
     /// <summary>Plug and play: the app has been activated by hand once (driver accepted), so from then on a known pad starts the virtual pad by itself.</summary>
     async Task TryAutoActivateAsync()
     {
-        if (autoBusy || session.Busy || manualStop || !session.Settings.AutoConnect || session.Bridge.Snapshot.Virtual || autoFails >= 2) return;
+        if (autoBusy || assistantOpen || session.Busy || manualStop || !session.Settings.AutoConnect || session.Bridge.Snapshot.Virtual || autoFails >= 2) return;
         if (!session.Settings.AcceptedDriverNotice || session.Settings.LastPad is not { } sig || !Admin.IsElevated() || !Components.IsHidMaestroDriverInstalled()) return;
         var d = lastDevices.Where(x => x.Signature.Score(sig) >= 10).OrderByDescending(x => x.Signature.Score(sig)).FirstOrDefault();
         if (d == null) return;
@@ -282,6 +295,7 @@ internal sealed class MainWindow : Window
         if (!cache.TryGetValue(key, out var page)) cache[key] = page = p.Make();
         content.Child = page;
         foreach (var x in pages) { bool on = x.Key == key; x.Btn.Background = on ? Ui.AccentDark : Brushes.Transparent; x.Btn.Foreground = on ? Ui.Accent : Ui.Text; }
+        if (page is ProfilesPage pp) pp.Refresh();
         if (page is HomePage h) { h.Refresh(); h.Tick(session.Bridge.Snapshot); }
         if (started) _ = Dispatcher.BeginInvoke(OfferTour, DispatcherPriority.Background);      // once the page is laid out
     }
@@ -445,8 +459,10 @@ internal sealed class MainWindow : Window
             case TuningPage t: t.Tick(s); break;
             case CalibrationPage c: c.Tick(s); break;
             case MeasurePage m: m.Tick(s); break;
+            case DiagPage d: d.Tick(s); break;
         }
         if (cache.TryGetValue("calibration", out var cp) && current != "calibration") ((CalibrationPage)cp).Tick(s);   // keeps a running calibration alive
+        if (cache.TryGetValue("diag", out var dp) && current != "diag") ((DiagPage)dp).Tick(s);
     }
 
     async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -468,7 +484,7 @@ internal sealed class MainWindow : Window
             }));
             return;
         }
-        e.Cancel = true; closing = true; session.FlushCurrent(); tray?.Dispose(); tray = null; timer.Stop(); IsEnabled = false;
+        e.Cancel = true; closing = true; session.FlushCurrent(); tray?.Dispose(); tray = null; timer.Stop(); gameTimer.Stop(); IsEnabled = false;
         try
         {
             await PowerTuning.RestoreAsync();

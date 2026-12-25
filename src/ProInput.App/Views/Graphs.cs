@@ -59,9 +59,9 @@ internal sealed class StickView : ResponsiveSquare
     public IReadOnlyList<double[]>? Traces { get => traces; set { if (ReferenceEquals(traces, value) && traceCount == (value?.Count ?? 0)) return; traces = value; traceCount = value?.Count ?? 0; InvalidateVisual(); } }
     IReadOnlyList<double[]>? traces; int traceCount;
 
-    /// <summary>Directions done in the return-to-centre step (0 = right, counter-clockwise), drawn around the circle; null = none.</summary>
-    public bool[]? Marks { get => marks; set { if (marks == null && value == null) return; marks = value; InvalidateVisual(); } }
-    bool[]? marks;
+    /// <summary>The directions of the push and return step (0 = right, counter-clockwise), drawn as zones on the edge: grey = to do, yellow = touched, bring the stick back along the line, accent = done.</summary>
+    public PushMark[]? Marks { get => marks; set { if (marks == null && value == null || marks != null && value != null && marks.AsSpan().SequenceEqual(value)) return; marks = value; InvalidateVisual(); } }
+    PushMark[]? marks;
     /// <summary>Rest positions of the stick, drawn enlarged around the middle of the view with their centre and the circle that holds them; null = none.</summary>
     public (Vec[] Points, Vec Center, double Radius)? Cloud { get => cloud; set { if (cloud == null && value == null) return; cloud = value; InvalidateVisual(); } }
     (Vec[] Points, Vec Center, double Radius)? cloud;
@@ -236,8 +236,11 @@ internal sealed class StickView : ResponsiveSquare
         if (marks != null)
             for (int i = 0; i < marks.Length; i++)
             {
-                double a = i * 2 * Math.PI / marks.Length; var pt = new Point(c.X + Math.Cos(a) * .88 * rad, c.Y - Math.Sin(a) * .88 * rad);
-                dc.DrawEllipse(marks[i] ? Ui.Accent : null, new Pen(marks[i] ? Ui.Accent : Ui.Muted, 2), pt, 9, 9);
+                double a = i * 2 * Math.PI / marks.Length, half = Math.PI / marks.Length * .78; Point At(double angle, double k) => new(c.X + Math.Cos(angle) * k * rad, c.Y - Math.Sin(angle) * k * rad);
+                var brush = marks[i] switch { PushMark.Done => Ui.Accent, PushMark.Touched => Ui.Warn, _ => Ui.Muted };
+                if (marks[i] == PushMark.Touched) dc.DrawLine(new Pen(brush, 2) { DashStyle = DashStyles.Dash }, At(a, .92), At(a, .06));
+                var fig = new PathFigure { StartPoint = At(a - half, .97), IsFilled = false }; fig.Segments.Add(new ArcSegment(At(a + half, .97), new Size(.97 * rad, .97 * rad), 0, false, SweepDirection.Counterclockwise, true));
+                var arc = new PathGeometry(); arc.Figures.Add(fig); dc.DrawGeometry(null, new Pen(brush, marks[i] == PushMark.Todo ? 5 : 8) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, arc);
             }
         if (cloud != null) { DrawCloud(dc, c, rad, tf, dpi); if (marks == null) return; }
         Point P(Vec v) => new(c.X + Math.Clamp(v.X, -1.1, 1.1) * rad, c.Y - Math.Clamp(v.Y, -1.1, 1.1) * rad);

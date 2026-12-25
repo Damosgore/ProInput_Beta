@@ -14,6 +14,8 @@ internal sealed partial class Bridge
     /// <summary>What the preferred-core setting did, for the log and the diagnostic report.</summary>
     public volatile string PreferredCoreInfo = "off";
 
+    static Vec Filter(StickFilterRun run, double at, Vec v, StickCal c) => c.Filter is { On: true } f ? run.Feed(at, v, f, new(c.X?.Center ?? 0, c.Y?.Center ?? 0)) : v;
+
     void Run()
     {
         NativeThreadId = LoopDiagnostics.CurrentThreadId();
@@ -35,7 +37,8 @@ internal sealed partial class Bridge
             long lastPublish = 0; BridgeState lastPublishedState = BridgeState.Init;
             long epoch = Stopwatch.GetTimestamp(), next = epoch, lastLoop = 0, lastRumble = 0;
             int reads = 0, changes = 0, sends = 0; double rateR = 0, rateC = 0, rateS = 0;
-            State raw = default, outp = default, previous = default; bool haveRaw = false, haveSent = false;
+            State raw = default, outp = default, previous = default, source = default;      // source = as read, raw = without the buttons taken by a shortcut
+            var gate2 = new ShortcutGate(); StickFilterRun filterL = new(), filterR = new(); PadCal? filterFor = null; Vec fedL = default, fedR = default; bool haveRaw = false, haveSent = false;
             Wire curWire = default; bool haveOut = false; Profile? outFor = null; byte lastSentTouch = 0;     // the result for the current input and profile is kept: nothing is recomputed while neither changes
             HMController? previousCtrl = null; bool wasConnected = false;
             while (!quitting)
@@ -104,7 +107,7 @@ internal sealed partial class Bridge
                                 fastState = default;
                                 if (!neutralLogged) { neutralLogged = true; Interlocked.Increment(ref neutralizations); Log.Warn($"XInput reads failing for more than {ReadFailureGate.NeutralAfterMs:0} ms: output neutralised until they come back"); }
                             }
-                            else fastState = raw;    // a short hiccup: keep the previous state
+                            else fastState = source;    // a short hiccup: keep the previous state
                         }
                         if (readOk && neutralLogged) { neutralLogged = false; Log.Info("XInput reads are back"); }
                     }
@@ -119,7 +122,7 @@ internal sealed partial class Bridge
                             connected = smp.Connected; fast = true; fastState = smp.Raw;
                             sendTouch = smp.Touch; sendTouchCounter = smp.TouchCounter;
                         }
-                        else { connected = true; fast = true; fastState = raw; }   // no sample for this pad yet: hold the last state for the few ms the pump needs
+                        else { connected = true; fast = true; fastState = source; }   // no sample for this pad yet: hold the last state for the few ms the pump needs
                     }
                     else
                     {
@@ -166,13 +169,23 @@ internal sealed partial class Bridge
                 }
                 if (connected)
                 {
-                    raw = fast ? fastState : ReadDirect(); reads++;
+                    raw = source = fast ? fastState : ReadDirect(); reads++;
+                    uint sentButtons = gate2.Feed(raw.Buttons, shortcuts, out int shortcut); if (sentButtons != raw.Buttons) raw = raw with { Buttons = sentButtons };
+                    if (shortcut >= 0) RaiseShortcut(shortcuts.Profile(shortcut));
                     bool rawChanged = !haveRaw || raw != previous;
-                    if (rawChanged) { changes++; previous = raw; haveRaw = true; Tap.Write(raw.L, raw.R); }
+                    if (rawChanged) { changes++; previous = raw; haveRaw = true; Tap.Write(raw.L, raw.R, now); }
+                    // the optional filters: the only stage that remembers earlier positions, so it runs once per reading, never again for a mere change of settings
+                    var cal = Volatile.Read(ref calibration); bool filterDue = rawChanged || filterL.Busy || filterR.Busy;
+                    if (!ReferenceEquals(cal, filterFor)) { filterFor = cal; filterL.Reset(); filterR.Reset(); filterDue = true; }
+                    if (filterDue)
+                    {
+                        double at = now / (double)Stopwatch.Frequency; var (wasL, wasR) = (fedL, fedR); fedL = Filter(filterL, at, raw.L, cal.Left); fedR = Filter(filterR, at, raw.R, cal.Right);
+                        if (fedL != wasL || fedR != wasR) haveOut = false;
+                    }
                     if (rawChanged || !haveOut || !ReferenceEquals(p, outFor))
-                    {   // the engine is a pure function of the input and the profile: while both are the same, the previous result and its wire form are still right
+                    {   // the engine is a pure function of the filtered input and the profile: while both are the same, the previous result and its wire form are still right
                         long t0 = Stopwatch.GetTimestamp();
-                        outp = raw with { L = Engine.Apply(raw.L, p.Left), R = Engine.Apply(raw.R, p.Right), LT = p.LT.Apply(raw.LT), RT = p.RT.Apply(raw.RT) };
+                        outp = raw with { L = Engine.Apply(fedL, p.Left), R = Engine.Apply(fedR, p.Right), LT = p.LT.Apply(raw.LT), RT = p.RT.Apply(raw.RT) };
                         curWire = EncodeWire(outp); haveOut = true; outFor = p;
                         CalcUs.Add((Stopwatch.GetTimestamp() - t0) * 1e6 / Stopwatch.Frequency);
                     }
@@ -211,7 +224,7 @@ internal sealed partial class Bridge
                         long r0 = Stopwatch.GetTimestamp(); PumpRumble(now, ref lastRumble); iterRumbleUs = (Stopwatch.GetTimestamp() - r0) * 1e6 / Stopwatch.Frequency;
                     }
                 }
-                else { raw = outp = default; haveSent = false; haveOut = false; previousCtrl = null; }
+                else { raw = source = outp = default; haveSent = false; haveOut = false; previousCtrl = null; }
                 wasConnected = connected;
                 double elapsed = (now - epoch) / (double)Stopwatch.Frequency;
                 if (elapsed >= 1) { rateR = reads / elapsed; rateC = changes / elapsed; rateS = sends / elapsed; reads = changes = sends = 0; epoch = now; gcMark = GC.GetTotalPauseDuration(); }

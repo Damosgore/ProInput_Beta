@@ -62,6 +62,7 @@ public partial class App : Application
         autoReporter = new AutoReporter(session);
         Log.Info($"ProInput {AppPaths.Version} starting, elevated={Admin.IsElevated()}, lang={Loc.Instance.Language}, args=[{string.Join(" ", e.Args)}], exe={Environment.ProcessPath}");
         if (settings.StartWithWindows) _ = RepairStartupTaskAsync();
+        if (e.Args.Any(a => string.Equals(a, global::ProInput.Startup.ResumeArg, StringComparison.OrdinalIgnoreCase))) _ = ForgetResumeAsync();
 
         // crash recovery: a journal, an ownership file or a power backup means a previous run did not finish cleaning up
         try { await session.RecoverFromCrashAsync(); }
@@ -83,6 +84,9 @@ public partial class App : Application
         try { await global::ProInput.Startup.SetAsync(true); Log.Info("Startup task refreshed"); }
         catch (Exception ex) { Log.Warn("Startup task refresh failed: " + ex.Message); }
     }
+
+    /// <summary>Started once after the restart of the first installation: the task has done its job.</summary>
+    static async Task ForgetResumeAsync() { try { await global::ProInput.Startup.ResumeOnceAsync(false); } catch (Exception ex) { Log.Handled("Removing the one-time start", ex); } }
 
     static void OnComboWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
     {

@@ -7,8 +7,7 @@ namespace ProInput;
 internal sealed class HomePage : Grid
 {
     readonly Session session;
-    readonly TextBlock adminState = Ui.Label("", 13, true), maestroState = Ui.Label("", 13, true), hidhideState = Ui.Label("", 13, true), note = Ui.Label("", 12, false, Ui.Warn);
-    readonly Button installHidHide;
+    readonly TextBlock adminState = Ui.Label("", 13, true), maestroState = Ui.Label("", 13, true), hidhideState = Ui.Label("", 13, true); readonly TextBlock missing = Ui.Label("", 14, true, Ui.Warn); readonly Border banner;
     readonly Action<string> toast;
     readonly Func<Task> toggle; readonly Action<string> navigate; readonly Action openWizard, startTour;
     readonly Grid setupView = new(), dashView = new();
@@ -22,7 +21,8 @@ internal sealed class HomePage : Grid
     public HomePage(Session s, Action<string> showToast, Func<Task> toggleAction, Action<string> navigateTo, Action openAssistant, Action guidedTour)
     {
         session = s; toast = showToast; toggle = toggleAction; navigate = navigateTo; openWizard = openAssistant; startTour = guidedTour;
-        installHidHide = Ui.Btn(Loc.T("comp.install"), async (_, _) => await InstallHidHide());
+        // stays until everything is installed and running
+        banner = Ui.Card(Ui.Stack(missing, new Border { Height = 8 }, Ui.Row(Ui.Btn(Loc.T("setup.finish"), (_, _) => openWizard(), true)))); banner.BorderBrush = Ui.Warn; banner.BorderThickness = new Thickness(2); banner.Visibility = System.Windows.Visibility.Collapsed;
 
         Grid Item(string titleKey, TextBlock state, Button? action)
         {
@@ -38,11 +38,10 @@ internal sealed class HomePage : Grid
 
         var comps = Ui.Card(Ui.Stack(Ui.H2("home.step1"),
             Ui.Label(Loc.T("home.step1.desc"), 12, false, Ui.Muted),
-            Item("comp.admin", adminState, null), Item("comp.hidmaestro", maestroState, null), Item("comp.hidhide", hidhideState, installHidHide), note,
-            Ui.Label(Loc.T("comp.driver_note"), 12, false, Ui.Muted)));
+            Item("comp.admin", adminState, null), Item("comp.hidmaestro", maestroState, null), Item("comp.hidhide", hidhideState, null)));
 
         var page = Ui.Stack(Ui.Title("home.title"), Ui.Sub(Loc.T("home.sub")), new Border { Height = 14 },
-            Ui.Row(Ui.Btn(Loc.T("wiz.open"), (_, _) => openWizard(), true), Ui.Btn(Loc.T("home.hidesetup"), (_, _) => { forceSetup = false; Refresh(); }), TourButton()), new Border { Height = 8 }, comps,
+            Ui.Row(Ui.Btn(Loc.T("setup.begin"), (_, _) => openWizard(), true), Ui.Btn(Loc.T("home.hidesetup"), (_, _) => { forceSetup = false; Refresh(); }), TourButton()), new Border { Height = 8 }, comps,
             Step("home.step2", "home.step2.desc"), Step("home.step3", "home.step3.desc"));
         setupView.Children.Add(Ui.Scroll(page));
         BuildDashboard();
@@ -75,7 +74,7 @@ internal sealed class HomePage : Grid
         cards.Children.Add(Ui.Mark(Card("cal.choose.home", Ui.Row(calBox, Ui.Btn(Loc.T("cal.open"), (_, _) => navigate("calibration")))), "dash.calibration"));
         cards.Children.Add(Ui.Mark(Card("dash.profile", profText, resText), "dash.profile")); cards.Children.Add(Card("dash.rates", rateText, shapeText));
         cards.Children.Add(Card("dash.hidhide", hhText));
-        var top = Ui.Stack(Ui.Title("dash.title"), new Border { Height = 8 }, headline, noteText, new Border { Height = 8 }, Ui.Row(Ui.Mark(mainBtn, "dash.main"), diagBtn, Ui.Btn(Loc.T("home.showsetup"), (_, _) => { forceSetup = true; Refresh(); }), Ui.Btn(Loc.T("wiz.open"), (_, _) => openWizard()), Ui.Mark(TourButton(), "dash.tour")), new Border { Height = 12 }, cards);
+        var top = Ui.Stack(Ui.Title("dash.title"), new Border { Height = 8 }, banner, headline, noteText, new Border { Height = 8 }, Ui.Row(Ui.Mark(mainBtn, "dash.main"), diagBtn, Ui.Btn(Loc.T("home.showsetup"), (_, _) => { forceSetup = true; Refresh(); }), Ui.Btn(Loc.T("wiz.open"), (_, _) => openWizard()), Ui.Mark(TourButton(), "dash.tour")), new Border { Height = 12 }, cards);
         dashView.Children.Add(Ui.Scroll(top));
         System.Windows.Automation.AutomationProperties.SetLiveSetting(headline, System.Windows.Automation.AutomationLiveSetting.Polite);
     }
@@ -158,23 +157,19 @@ internal sealed class HomePage : Grid
         session.RefreshComponents();
         bool hh = session.HidHide != null;
         hidhideState.Text = hh ? "✔ " + Loc.T("comp.installed") : "✖ " + Loc.T("comp.missing"); hidhideState.Foreground = hh ? Ui.Ok : Ui.Err;
-        installHidHide.Visibility = hh ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
+        ShowSetup(); if (IsLoaded || session.Setup == null) _ = LookAsync();
     }
 
-    async Task InstallHidHide()
+    bool looking;
+    async Task LookAsync()
     {
-        installHidHide.IsEnabled = false; installHidHide.Content = Loc.T("comp.installing"); note.Text = "";
-        try
-        {
-            var r = await Components.InstallHidHideAsync();
-            note.Text = r switch
-            {
-                InstallOutcome.RebootRequired => Loc.T("comp.reboot"),
-                InstallOutcome.Failed => Loc.T("comp.installfail"),
-                InstallOutcome.NotFound => Loc.T("comp.nofile"),
-                _ => "",
-            };
-        }
-        finally { installHidHide.IsEnabled = true; installHidHide.Content = Loc.T("comp.install"); Refresh(); }
+        if (looking) return;
+        looking = true; try { await session.LookAtSetupAsync(); ShowSetup(); } catch (Exception e) { Log.Handled("Checking the installation", e); } finally { looking = false; }
+    }
+
+    void ShowSetup()
+    {
+        banner.Visibility = UpdateView.If(!touring && session.Setup is (SetupStep.Install or SetupStep.Restart));
+        missing.Text = "▲ " + Loc.T(session.Setup == SetupStep.Restart ? "setup.banner.restart" : "setup.banner.install");
     }
 }

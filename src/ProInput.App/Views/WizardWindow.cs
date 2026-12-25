@@ -4,121 +4,116 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 namespace ProInput;
 
-/// <summary>First-launch assistant: components → source pad (with a movement test) → profile → activation (with the real progress) → live test.
-/// It can be cancelled at any step (except while the activation itself is running), run again at any time, and never reinstalls what is already there.</summary>
+/// <summary>First-install assistant: install (one button, both components are needed) → restart Windows, only when it is needed → pick the pad by moving a stick → activate and check that games see a single pad.
+/// It opens again by itself at the right step after the restart. The profile is not its business: whatever is in use stays in use.</summary>
 internal sealed class WizardWindow : Window
 {
-    const int Steps = 5;
     readonly Session session;
     readonly Border body = new() { Padding = new Thickness(4) };
-    readonly TextBlock stepText = Ui.Label("", 12, false, Ui.Muted), titleText = Ui.Label("", 20, true);
+    readonly TextBlock stepText = Ui.Label("", 12, false, Ui.Muted), titleText = Ui.Label("", 22, true);
     readonly Button back, next, cancel, recovery;
-    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(120) };
-    int step; bool activating;
-    // step 2
-    Device[] devices = []; Device? chosen; bool moved; ComboBox? padBox; TextBlock? moveText; int openToken;
-    // step 3
-    Preset selectedPreset = Presets.All[0];
-    // step 4/5
-    TextBlock? activationText, liveText, verdictText; ActivateResult? result; string? failure;
+    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    SetupStep step; bool working, withRestart;
+    // pad
+    Device[] devices = []; Device? chosen; bool moved, searching; ComboBox? padBox; TextBlock? moveText; int openToken, ticks, turn;
+    // activation
+    TextBlock? activationText; Button? fix; ActivateResult? result; string? failure;
+
+    /// <summary>For the interface check: shows a step without looking at the machine.</summary>
+    internal SetupStep? Forced { get; init; }
 
     public WizardWindow(Session s)
     {
-        session = s;
-        Title = Loc.T("wiz.title");
+        session = s; Title = Loc.T("wiz.title");
         WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = Ui.Bg; Foreground = Ui.Text;
-        back = Ui.Btn(Loc.T("wiz.back"), async (_, _) => await GoAsync(step - 1));
-        next = Ui.Btn(Loc.T("wiz.next"), async (_, _) => await NextAsync(), true, 110);
-        cancel = Ui.Btn(Loc.T("wiz.cancel"), (_, _) => Close());
+        back = Ui.Btn(Loc.T("wiz.back"), async (_, _) => await GoAsync(step == SetupStep.Activate ? SetupStep.Pad : SetupStep.Install));
+        next = Ui.Btn(Loc.T("wiz.next"), async (_, _) => await NextAsync(), true, 130);
+        cancel = Ui.Btn(Loc.T("wiz.cancel"), (_, _) => { if (step != SetupStep.Restart) session.SaveSettings(x => x with { General = x.General with { SetupPending = false } }); Close(); });
         recovery = Ui.Btn("ProInput Recovery…", (_, _) => { try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--recovery") { UseShellExecute = true }); } catch (Exception e) { Log.Warn("Recovery launch: " + e.Message); } });
-        recovery.Visibility = Visibility.Collapsed;
         var buttons = Ui.Row(recovery, back, next, cancel); buttons.HorizontalAlignment = HorizontalAlignment.Right;
         var root = new DockPanel { Margin = new Thickness(20) };
         var head = Ui.Stack(stepText, titleText, new Border { Height = 10 }); DockPanel.SetDock(head, Dock.Top); root.Children.Add(head);
         DockPanel.SetDock(buttons, Dock.Bottom); root.Children.Add(buttons);
         root.Children.Add(Ui.Scroll(body));
-        Ui.Fill(this, root, 640, 560, 520, 440);
-        timer.Tick += (_, _) => OnTick();
-        Closing += (_, e) => { if (activating) e.Cancel = true; };        // the activation changes the system: it is never interrupted half-way
-        Closed += (_, _) => timer.Stop();
-        Loaded += async (_, _) => { await GoAsync(0); };
+        Ui.Fill(this, root, 660, 580, 520, 440);
+        timer.Tick += async (_, _) => await OnTickAsync();
+        Closing += (_, e) => { if (working) e.Cancel = true; };        // installing and activating change the system: never interrupted half-way
+        Closed += (_, _) => { timer.Stop(); openToken++; };
+        Loaded += async (_, _) => { withRestart = session.RestartNeeded; await GoAsync(Forced ?? await session.LookAtSetupAsync()); };
     }
 
-    async Task GoAsync(int n)
+    async Task GoAsync(SetupStep to)
     {
-        step = Math.Clamp(n, 0, Steps - 1); timer.Stop();
-        stepText.Text = Loc.T("wiz.step", step + 1, Steps);
-        titleText.Text = Loc.T("wiz.s" + (step + 1) + ".title");
-        back.IsEnabled = step > 0 && !activating; next.IsEnabled = true; next.Content = Loc.T(step == Steps - 1 ? "wiz.finish" : "wiz.next");
-        recovery.Visibility = Visibility.Collapsed;
-        switch (step)
+        step = to; timer.Stop(); if (to == SetupStep.Restart) withRestart = true;
+        int total = withRestart ? 4 : 3, at = to switch { SetupStep.Install => 1, SetupStep.Restart => 2, SetupStep.Pad => total - 1, _ => total };
+        stepText.Text = Loc.T("wiz.step", at, total); titleText.Text = Loc.T("setup." + to.ToString().ToLowerInvariant() + ".title");
+        back.Visibility = UpdateView.If(to is SetupStep.Activate); back.IsEnabled = next.IsEnabled = cancel.IsEnabled = true; recovery.Visibility = Visibility.Collapsed; next.Visibility = Visibility.Visible; cancel.Content = Loc.T(to == SetupStep.Restart ? "setup.later" : "wiz.cancel");
+        switch (to)
         {
-            case 0: body.Child = StepComponents(); break;
-            case 1: body.Child = StepSource(); next.IsEnabled = false; await LoadDevicesAsync(); break;
-            case 2: body.Child = StepProfile(); break;
-            case 3:
-                body.Child = StepActivate();
-                next.Content = Loc.T(session.Bridge.Snapshot.Virtual && result != null ? "wiz.next" : "wiz.activate");
-                break;
-            case 4: body.Child = StepTest(); timer.Start(); break;
+            case SetupStep.Install: body.Child = StepInstall(); next.Content = Loc.T("setup.install"); next.IsEnabled = Admin.IsElevated(); break;
+            case SetupStep.Restart: body.Child = StepRestart(); next.Content = Loc.T("setup.restartnow"); break;
+            case SetupStep.Pad: body.Child = StepPad(); next.Content = Loc.T("wiz.next"); next.IsEnabled = false; await LoadDevicesAsync(); timer.Start(); break;
+            case SetupStep.Activate: body.Child = StepActivate(); next.Content = Loc.T(Running ? "wiz.finish" : "wiz.activate"); break;
         }
     }
+
+    bool Running => session.Bridge.Snapshot.Virtual && result != null;
 
     async Task NextAsync()
     {
         switch (step)
         {
-            case 2:
-                try { session.ApplyProfile(selectedPreset.Profile, Loc.T(selectedPreset.NameKey)); }
-                catch (Exception e) { Ui.Error(e.Message); return; }
+            case SetupStep.Install: await InstallAsync(); break;
+            case SetupStep.Restart:
+                next.IsEnabled = cancel.IsEnabled = false;
+                try { await session.RestartWindowsAsync(); }
+                catch (Exception e) { Log.Error("Restarting Windows", e); next.IsEnabled = cancel.IsEnabled = true; Ui.Error(Loc.T("setup.restart.fail") + "\n\n" + e.Message); }
                 break;
-            case 3:
-                if (!(session.Bridge.Snapshot.Virtual && result != null)) { await ActivateAsync(); return; }
-                break;
-            case 4: Close(); return;
+            case SetupStep.Pad: if (chosen != null) await GoAsync(SetupStep.Activate); break;
+            case SetupStep.Activate: if (Running) Finish(); else await ActivateAsync(); break;
         }
-        await GoAsync(step + 1);
     }
 
+    void Finish() { session.SaveSettings(x => x with { General = x.General with { SetupPending = false } }); Close(); }
+
     // ---- 1: components ----------------------------------------------------------------------------------------------------------------------
-    UIElement StepComponents()
+    TextBlock? installText;
+    UIElement StepInstall()
     {
-        bool admin = Admin.IsElevated(), hm = Components.IsHidMaestroDriverInstalled(); session.RefreshComponents(); bool hh = session.HidHide != null;
-        var panel = Ui.Stack(Ui.Label(Loc.T("wiz.s1.intro"), 13, false, Ui.Muted), new Border { Height = 8 });
-        UIElement Row(string name, bool ok, string need, string why, UIElement? action = null)
-        {
-            var t = Ui.Stack(Ui.Label((ok ? "✔ " : "✖ ") + name + "  –  " + need, 14, true, ok ? Ui.Ok : Ui.Warn), Ui.Label(why, 12, false, Ui.Muted));
-            if (action != null) t.Children.Add(action);
-            return Ui.Card(t, 12);
-        }
-        panel.Children.Add(Row(Loc.T("comp.admin"), admin, Loc.T("wiz.required"), Loc.T(admin ? "wiz.admin.ok" : "state.needadmin")));
-        panel.Children.Add(Row(Loc.T("comp.hidmaestro"), hm, Loc.T("wiz.required"), Loc.T(hm ? "wiz.hm.ok" : "wiz.hm.why")));
-        Button? install = null;
-        if (!hh)
-        {
-            install = Ui.Btn(Loc.T("comp.install"), async (_, _) =>
-            {
-                var b = install!; b.IsEnabled = false; b.Content = Loc.T("comp.installing");
-                try { var r = await Components.InstallHidHideAsync(); if (r == InstallOutcome.RebootRequired) Ui.Info(Loc.T("comp.reboot")); else if (r is InstallOutcome.Failed or InstallOutcome.NotFound) Ui.Error(Loc.T(r == InstallOutcome.NotFound ? "comp.nofile" : "comp.installfail")); }
-                catch (Exception e) { Log.Warn("HidHide install: " + e.Message); Ui.Error(e.Message); }
-                body.Child = StepComponents();
-            });
-        }
-        panel.Children.Add(Row("HidHide", hh, Loc.T("wiz.recommended"), Loc.T(hh ? "wiz.hh.ok" : "wiz.hh.why"), install));
-        next.IsEnabled = admin;
+        bool admin = Admin.IsElevated(), hm = session.MaestroInstalled, hh = session.HidHide != null;
+        UIElement Row(string name, bool ok, string why) => Ui.Card(Ui.Stack(Ui.Label((ok ? "✔ " : "• ") + name + "  –  " + Loc.T(ok ? "comp.installed" : "setup.missing"), 14, true, ok ? Ui.Ok : Ui.Warn), Ui.Label(Loc.T(why), 13, false, Ui.Muted)), 12);
+        installText = Ui.HideEmpty(Ui.Label("", 14, true, Ui.Accent));
+        var panel = Ui.Stack(Ui.Label(Loc.T("setup.install.text"), 14), new Border { Height = 12 }, Row("HIDMaestro", hm, "setup.hm.role"), Row("HidHide", hh, "setup.hh.role"), Ui.Label(Loc.T("setup.install.note"), 12, false, Ui.Muted), new Border { Height = 10 }, installText);
+        if (!admin) panel.Children.Insert(0, Ui.Label("✖ " + Loc.T("state.needadmin"), 14, true, Ui.Err));
         return panel;
     }
 
-    // ---- 2: source -------------------------------------------------------------------------------------------------------------------------
-    UIElement StepSource()
+    async Task InstallAsync()
     {
-        padBox = new ComboBox { MinWidth = 320, Margin = new Thickness(0, 4, 0, 8) };
-        System.Windows.Automation.AutomationProperties.SetName(padBox, Loc.T("wiz.s2.title"));
-        moveText = Ui.Label(Loc.T("wiz.s2.move"), 14, true, Ui.Warn);
-        padBox.SelectionChanged += async (_, _) => { if (padBox.SelectedItem is Device d) await ChooseAsync(d); };
-        return Ui.Stack(Ui.Label(Loc.T("wiz.s2.intro"), 13, false, Ui.Muted), new Border { Height = 8 }, padBox,
-            Ui.Btn(Loc.T("pad.rescan"), async (_, _) => await LoadDevicesAsync()), new Border { Height = 8 }, moveText,
-            Ui.Label(Loc.T("wiz.s2.hint"), 12, false, Ui.Muted));
+        working = true; next.IsEnabled = cancel.IsEnabled = false; installText!.Foreground = Ui.Accent; string? why;
+        try { why = await session.InstallComponentsAsync(new Progress<string>(k => installText.Text = "… " + Loc.T(k))); } catch (Exception e) { Log.Error("Installation", e); why = e.Message; } finally { working = false; }
+        if (why == null) { await GoAsync(await session.LookAtSetupAsync()); return; }
+        await session.LookAtSetupAsync(); await GoAsync(SetupStep.Install); installText!.Foreground = Ui.Err; installText.Text = "✖ " + why; next.Content = Loc.T("wiz.retry");
+    }
+
+    // ---- 2: restart -------------------------------------------------------------------------------------------------------------------------
+    UIElement StepRestart()
+    {
+        var big = Ui.Label("⟳", 64, true, Ui.Accent); big.HorizontalAlignment = HorizontalAlignment.Center; var say = Ui.Label(Loc.T("setup.restart.text"), 18, true); say.TextAlignment = TextAlignment.Center;
+        var how = Ui.Label(Loc.T("setup.restart.how"), 14, false, Ui.Muted); how.TextAlignment = TextAlignment.Center;
+        var panel = Ui.Stack(new Border { Height = 24 }, big, new Border { Height = 12 }, say, new Border { Height = 12 }, how);
+        if (!session.RestartNeeded) { var again = Ui.Label(Loc.T("setup.restart.again"), 13, false, Ui.Warn); again.TextAlignment = TextAlignment.Center; again.Margin = new Thickness(0, 16, 0, 0); panel.Children.Add(again); }
+        return panel;
+    }
+
+    // ---- 3: pad -----------------------------------------------------------------------------------------------------------------------------
+    UIElement StepPad()
+    {
+        padBox = new ComboBox { MinWidth = 320, Margin = new Thickness(0, 4, 8, 8) };
+        System.Windows.Automation.AutomationProperties.SetName(padBox, Loc.T("setup.pad.title"));
+        moveText = Ui.Label(Loc.T("setup.pad.move"), 18, true, Ui.Warn);
+        padBox.SelectionChanged += async (_, _) => { if (padBox.SelectedItem is Device d && !ReferenceEquals(d, chosen)) { searching = false; await ChooseAsync(d); } };
+        return Ui.Stack(Ui.Label(Loc.T("setup.pad.text"), 14), new Border { Height = 16 }, moveText, new Border { Height = 16 }, Ui.Row(padBox, Ui.Btn(Loc.T("pad.rescan"), async (_, _) => await LoadDevicesAsync())), Ui.Label(Loc.T("setup.pad.hint"), 12, false, Ui.Muted));
     }
 
     async Task LoadDevicesAsync()
@@ -126,102 +121,79 @@ internal sealed class WizardWindow : Window
         if (padBox == null) return;
         await session.Bridge.Scan();
         devices = [.. session.Bridge.Devices.Where(d => !d.LooksVirtual)];      // never offer a virtual pad as the source
-        padBox.Items.Clear(); foreach (var d in devices) padBox.Items.Add(d);
+        chosen = null; moved = false; padBox.Items.Clear(); foreach (var d in devices) padBox.Items.Add(d);
         if (devices.Length == 0) { moveText!.Text = "✖ " + Loc.T("pad.none"); moveText.Foreground = Ui.Err; next.IsEnabled = false; return; }
-        var last = session.Settings.LastPad;
-        padBox.SelectedItem = (last != null ? devices.OrderByDescending(d => d.Signature.Score(last)).First() : null) ?? devices[0];
+        searching = devices.Length > 1; var last = session.Settings.LastPad;      // several pads: each one is listened to in turn, until one moves
+        padBox.SelectedItem = chosen = (last != null ? devices.OrderByDescending(d => d.Signature.Score(last)).First() : null) ?? devices[0]; await ChooseAsync(chosen);
     }
 
     async Task ChooseAsync(Device d)
     {
-        chosen = d; moved = false; int token = ++openToken;
-        bool ok = false; try { ok = await session.Bridge.Open(d.Id); } catch (Exception e) { Log.Warn("Wizard open: " + e.Message); }
-        if (token != openToken) return;
-        if (!ok) { moveText!.Text = "✖ " + Loc.T("wiz.s2.openfail"); moveText.Foreground = Ui.Err; next.IsEnabled = false; return; }
-        moveText!.Text = Loc.T("wiz.s2.move"); moveText.Foreground = Ui.Warn; next.IsEnabled = true;
-        timer.Start();
+        chosen = d; moved = false; int token = ++openToken; ticks = 0;
+        bool ok = false; try { ok = await session.Bridge.Open(d.Id); } catch (Exception e) { Log.Warn("Assistant, opening the pad: " + e.Message); }
+        if (token != openToken || step != SetupStep.Pad) return;
+        moveText!.Text = ok || searching ? Loc.T("setup.pad.move") : "✖ " + Loc.T("wiz.s2.openfail"); moveText.Foreground = ok || searching ? Ui.Warn : Ui.Err; next.IsEnabled = ok && !searching;
     }
 
-    // ---- 3: profile ------------------------------------------------------------------------------------------------------------------------
-    UIElement StepProfile()
+    async Task OnTickAsync()
     {
-        var panel = Ui.Stack(Ui.Label(Loc.T("wiz.s3.intro"), 13, false, Ui.Muted), new Border { Height = 8 });
-        foreach (var p in Presets.All)
-        {
-            var pp = p;
-            var rb = new RadioButton { GroupName = "preset", IsChecked = pp.Id == selectedPreset.Id, Margin = new Thickness(0, 4, 0, 4), Content = Ui.Stack(Ui.Label(Loc.T(pp.NameKey) + (pp.Id == "native" ? "  (" + Loc.T("wiz.s3.rec") + ")" : ""), 14, true), Ui.Label(Loc.T(pp.DescKey), 12, false, Ui.Muted)) };
-            rb.Checked += (_, _) => selectedPreset = pp;
-            panel.Children.Add(rb);
-        }
-        panel.Children.Add(new Border { Height = 8 }); panel.Children.Add(Ui.Label(Loc.T("wiz.s3.note"), 12, false, Ui.Muted));
-        return panel;
+        if (step != SetupStep.Pad || moveText == null || chosen == null || moved) return;
+        var s = session.Bridge.Snapshot;
+        bool m = Math.Abs(s.Raw.L.X) > .5 || Math.Abs(s.Raw.L.Y) > .5 || Math.Abs(s.Raw.R.X) > .5 || Math.Abs(s.Raw.R.Y) > .5 || s.Raw.LT > .5 || s.Raw.RT > .5 || s.Raw.Buttons != 0;
+        if (m && s.Connected && session.Bridge.Current?.Path == chosen.Path)
+        { moved = true; searching = false; padBox!.SelectedItem = chosen; moveText.Text = "✔ " + Loc.T("setup.pad.found", string.IsNullOrWhiteSpace(chosen.Name) ? chosen.ToString() : chosen.Name); moveText.Foreground = Ui.Ok; next.IsEnabled = true; return; }
+        if (!searching || ++ticks < 6 || padBox is { IsDropDownOpen: true }) return;
+        ticks = 0; turn = (turn + 1) % devices.Length; await ChooseAsync(devices[turn]);
     }
 
     // ---- 4: activation ---------------------------------------------------------------------------------------------------------------------
     UIElement StepActivate()
     {
-        activationText = Ui.Label(result != null && session.Bridge.Snapshot.Virtual ? "✔ " + Loc.T("wiz.s4.done") : "", 14, true, Ui.Ok);
-        if (failure != null) { activationText.Text = "✖ " + failure; activationText.Foreground = Ui.Err; recovery.Visibility = Visibility.Visible; }
-        return Ui.Stack(Ui.Label(Loc.T("wiz.s4.intro"), 13, false, Ui.Muted), new Border { Height = 8 },
-            Ui.Card(Ui.Stack(Ui.Label("• " + Loc.T("wiz.s4.a1"), 13), Ui.Label("• " + Loc.T("wiz.s4.a2"), 13), Ui.Label("• " + Loc.T("wiz.s4.a3"), 13)), 12),
-            Ui.Label(Loc.T("wiz.s4.undo"), 12, false, Ui.Muted), new Border { Height = 8 }, activationText);
+        activationText = Ui.HideEmpty(Ui.Label("", 16, true)); fix = Ui.Btn(Loc.T("diag.fix"), async (_, _) => await FixAsync(), true); fix.Visibility = Visibility.Collapsed;
+        var panel = Ui.Stack(Ui.Label(Loc.T("setup.activate.text"), 14), new Border { Height = 14 }, activationText, new Border { Height = 8 }, Ui.Row(fix), new Border { Height = 8 }, Ui.Label(Loc.T("wiz.s4.undo"), 12, false, Ui.Muted)); ShowVerdict(); return panel;
+    }
+
+    /// <summary>What was really checked, in words.</summary>
+    void ShowVerdict()
+    {
+        if (activationText == null) return;
+        if (failure != null) { activationText.Text = "✖ " + failure; activationText.Foreground = Ui.Err; recovery.Visibility = Visibility.Visible; fix!.Visibility = Visibility.Collapsed; return; }
+        if (!Running) { activationText.Text = ""; return; }
+        var v = session.LastVerdict ?? result!.Verdict;
+        (activationText.Text, activationText.Foreground) = v switch
+        {
+            VisibilityVerdict.Ok => ("✔ " + Loc.T("setup.activate.ok"), Ui.Ok), VisibilityVerdict.StillVisible => ("✖ " + Loc.T("diag.still"), Ui.Err),
+            VisibilityVerdict.VirtualMissing => ("▲ " + Loc.T("diag.virtmissing"), Ui.Warn), _ => ("▲ " + Loc.T("diag.unknown"), Ui.Warn),
+        };
+        if (v == VisibilityVerdict.StillVisible && result!.Warnings.Contains("msg.persist_reboot")) activationText.Text += "\n" + Loc.T("msg.persist_reboot");
+        if (result!.Warnings.Contains("msg.allowlist_apps")) activationText.Text += "\n\n" + Loc.T("msg.allowlist_apps", HidHideModel.AppNames(session.AllowedApps));
+        fix!.Visibility = UpdateView.If(v == VisibilityVerdict.StillVisible);
     }
 
     async Task ActivateAsync()
     {
-        if (chosen == null) { await GoAsync(1); return; }
+        if (chosen == null) { await GoAsync(SetupStep.Pad); return; }
         if (!Admin.IsElevated()) { Ui.Error(Loc.T("state.needadmin")); return; }
-        activating = true; failure = null; recovery.Visibility = Visibility.Collapsed;
-        back.IsEnabled = next.IsEnabled = cancel.IsEnabled = false;
-        activationText!.Foreground = Ui.Muted; activationText.Text = Loc.T("state.starting");
+        working = true; failure = null; recovery.Visibility = fix!.Visibility = Visibility.Collapsed; back.IsEnabled = next.IsEnabled = cancel.IsEnabled = false;
+        activationText!.Foreground = Ui.Accent; activationText.Text = "… " + Loc.T("state.starting");
         try
         {
             session.SaveSettings(x => x with { AcceptedDriverNotice = true, LastPad = chosen.Signature });
-            var progress = new Progress<string>(k => activationText.Text = "… " + Loc.T(k));      // the real step being carried out, not an animation
+            var progress = new Progress<string>(k => { if (working) activationText.Text = "… " + Loc.T(k); });      // the real step being carried out, not an animation
+            if (session.Bridge.Snapshot.Virtual) await session.DeactivateAsync();
             result = await session.ActivateAsync(chosen, progress);
-            if (!session.Bridge.Snapshot.Virtual) { failure = Loc.T("wiz.s4.notstarted"); result = null; }
+            for (int i = 0; i < 40 && !session.Bridge.Snapshot.Virtual; i++) await Task.Delay(50);
+            if (!session.Bridge.Snapshot.Virtual) { failure = result.Warnings.Contains("msg.pad_reboot") ? Loc.T("msg.pad_reboot") : Loc.T("wiz.s4.notstarted"); result = null; }
         }
-        catch (Exception e) { Log.Error("Wizard activation", e); failure = e.Message; result = null; }
-        finally { activating = false; cancel.IsEnabled = true; }
-        if (failure != null)
-        {
-            activationText.Foreground = Ui.Err; activationText.Text = "✖ " + failure; recovery.Visibility = Visibility.Visible;
-            back.IsEnabled = true; next.IsEnabled = true; next.Content = Loc.T("wiz.retry"); return;
-        }
-        activationText.Foreground = Ui.Ok; activationText.Text = "✔ " + Loc.T("wiz.s4.done");
-        await GoAsync(4);
+        catch (Exception e) { Log.Error("Assistant, activation", e); failure = e.Message; result = null; }
+        finally { working = false; }
+        back.IsEnabled = next.IsEnabled = cancel.IsEnabled = true; next.Content = Loc.T(failure != null ? "wiz.retry" : "wiz.finish"); ShowVerdict();
     }
 
-    // ---- 5: live test ----------------------------------------------------------------------------------------------------------------------
-    UIElement StepTest()
+    async Task FixAsync()
     {
-        liveText = Ui.Label("", 13); verdictText = Ui.Label("", 14, true);
-        return Ui.Stack(Ui.Label(Loc.T("wiz.s5.intro"), 13, false, Ui.Muted), new Border { Height = 8 }, Ui.Card(liveText, 12), verdictText, new Border { Height = 8 },
-            Ui.Label(Loc.T("wiz.s5.help"), 12, false, Ui.Muted));
-    }
-
-    void OnTick()
-    {
-        var s = session.Bridge.Snapshot;
-        if (step == 1 && moveText != null && chosen != null && !moved)
-        {
-            bool m = Math.Abs(s.Raw.L.X) > .35 || Math.Abs(s.Raw.L.Y) > .35 || Math.Abs(s.Raw.R.X) > .35 || Math.Abs(s.Raw.R.Y) > .35 || s.Raw.LT > .35 || s.Raw.RT > .35 || s.Raw.Buttons != 0;
-            if (m && s.Connected) { moved = true; moveText.Text = "✔ " + Loc.T("wiz.s2.moved"); moveText.Foreground = Ui.Ok; }
-        }
-        else if (step == 4 && liveText != null && verdictText != null)
-        {
-            string P(Vec q) => $"X {q.X * 100:+0;-0;0} %  Y {q.Y * 100:+0;-0;0} %";
-            liveText.Text = $"{Loc.T("wiz.s5.raw")}: {P(s.Raw.L)}   |   {P(s.Raw.R)}\n{Loc.T("wiz.s5.calc")}: {P(s.Output.L)}   |   {P(s.Output.R)}\n" +
-                            $"{Loc.T("wiz.s5.virt")}: {(s.Virtual ? "✔ " + Loc.T("dash.engine.active", $"{s.Submits:0}") : "✖ " + Loc.T("dash.engine.idle"))}";
-            var v = session.LastVerdict ?? result?.Verdict;
-            (verdictText.Text, verdictText.Foreground) = v switch
-            {
-                VisibilityVerdict.Ok => ("✔ " + Loc.T("diag.ok"), Ui.Ok),
-                VisibilityVerdict.StillVisible => ("✖ " + Loc.T("diag.still"), Ui.Err),
-                VisibilityVerdict.VirtualMissing => ("• " + Loc.T("diag.virtmissing"), Ui.Warn),
-                VisibilityVerdict.Unknown => ("• " + Loc.T("diag.unknown"), Ui.Warn),
-                _ => ("• " + Loc.T("dash.ver.none"), Ui.Muted),
-            };
-        }
+        working = true; fix!.IsEnabled = next.IsEnabled = back.IsEnabled = cancel.IsEnabled = false; activationText!.Foreground = Ui.Accent; activationText.Text = "… " + Loc.T("diag.fixing");
+        try { await session.FixAsync(new Progress<string>(k => { if (working) activationText.Text = "… " + Loc.T(k); })); } catch (Exception e) { Log.Error("Assistant, fix", e); failure = e.Message; } finally { working = false; }
+        fix.IsEnabled = next.IsEnabled = back.IsEnabled = cancel.IsEnabled = true; ShowVerdict(); failure = null;
     }
 }

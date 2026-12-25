@@ -33,6 +33,7 @@ internal static class UiCheck
             win.OnLanguageChanged("en"); await Idle(); await Pages("en150");
             session.SaveSettings(s => s with { Display = s.Display with { TextSize = 100 } }); win.ApplyTextSize(); win.Width = win.MinWidth; win.Height = win.MinHeight; await Idle(); await Pages("small");
             await Outline();
+            foreach (string lang in new[] { "fr", "en" }) { win.OnLanguageChanged(lang); await Idle(); await Tools(lang); }
             await Banner();
             if (Environment.GetEnvironmentVariable("PROINPUT_CHECK_DOWNLOAD") == "1") await Download();
             if (Environment.GetEnvironmentVariable("PROINPUT_CHECK_SETUP") is { Length: > 0 } setup) { Updater.Start(setup, "fr"); notes.Add("installer started"); }
@@ -46,9 +47,47 @@ internal static class UiCheck
 
     static FrameworkElement Root => (FrameworkElement)win.Content;
 
-    static void Picture(string name)
+    /// <summary>A text without translation shows its key between brackets.</summary>
+    static void Texts(DependencyObject from, string at)
     {
-        var r = Root; double z = Ui.Zoom; var bmp = new RenderTargetBitmap((int)Math.Ceiling(r.ActualWidth * z), (int)Math.Ceiling(r.ActualHeight * z), 96, 96, PixelFormats.Pbgra32);
+        for (int i = 0, n = VisualTreeHelper.GetChildrenCount(from); i < n; i++) { var c = VisualTreeHelper.GetChild(from, i); if (c is TextBlock { Text: { } t } && System.Text.RegularExpressions.Regex.IsMatch(t, @"\[[a-z]+(\.[a-z0-9]+)+\]|\{\d\}")) problems.Add($"{at}: untranslated text {t}"); Texts(c, at); }
+    }
+
+    static async Task Window(Window w, string name, Func<Task>? then = null)
+    {
+        w.Owner = win; w.Show(); await Idle(); await Task.Delay(150); await Idle(); Picture(name, (FrameworkElement)w.Content); Texts(w, name); if (then != null) await then(); w.Close(); await Idle();
+    }
+    static async Task Click(DependencyObject from, string key) { if (First<Button>(from, b => b.IsVisible && b.IsEnabled && b.Content as string == Loc.T(key)) is not { } b) { problems.Add($"no button \"{Loc.T(key)}\""); return; } b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Idle(); }
+
+    /// <summary>The windows and cards that need more than opening a page: assistant, share code, guided tuning, shortcuts, health results, filters.</summary>
+    static async Task Tools(string lang)
+    {
+        session.SaveSettings(s => s with { AdvancedMode = true }); session.NotifyModeChanged(); win.Width = 1020; win.Height = 760; await Idle();
+        foreach (var step in Enum.GetValues<SetupStep>()) await Window(new WizardWindow(session) { Forced = step }, $"{lang}-setup-{step.ToString().ToLowerInvariant()}");
+        string code = ShareCode.Make("Test", Presets.All[2].Profile); var share = new ShareWindow(code); await Window(share, $"{lang}-share", () => { if (share.Found == null) problems.Add("share: the code is not read"); return Task.CompletedTask; }); await Window(new ShareWindow(code[..40]), $"{lang}-share-cut");
+        session.ApplyProfile(Profile.Default, Loc.T("preset.native")); var guide = new TuneGuideWindow(session);
+        await Window(guide, $"{lang}-guide-dead", async () =>
+        {
+            await Click(guide, "guide.unsure"); if (session.Bridge.Settings.Left.Dead != GuidedTuning.SafeDead || session.Bridge.Settings.Right.Dead != 0) problems.Add("guide: dead zone " + session.Bridge.Settings.Left.Dead); Picture($"{lang}-guide-anti", (FrameworkElement)guide.Content);
+            await Click(guide, "guide.unsure"); Picture($"{lang}-guide-feel", (FrameworkElement)guide.Content); var chips = First<ChipSelector>(guide, c => c.IsVisible && c.Children.Count == 3 && c.Selected == 1); if (chips == null) problems.Add("guide: no feel");
+            else { ((Action<int>)typeof(ChipSelector).GetField("Picked", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(chips)!)(0); await Idle(); if (session.Bridge.Settings.Left.Curve != GuidedTuning.Precise) problems.Add("guide: feel not applied"); await Click(guide, "guide.showbefore"); if (session.Bridge.Settings.Left.Curve != 1) problems.Add("guide: before"); await Click(guide, "guide.showafter"); if (session.Bridge.Settings.Left.Curve != GuidedTuning.Precise) problems.Add("guide: after"); }
+            await Click(guide, "btn.next"); Picture($"{lang}-guide-shape", (FrameworkElement)guide.Content); await Click(guide, "btn.next"); Picture($"{lang}-guide-save", (FrameworkElement)guide.Content); Texts(guide, "guide"); await Click(guide, "guide.giveup"); if (session.Bridge.Settings != Profile.Default) problems.Add("guide: undo everything");
+        });
+        // unsaved changes go with their profile and come back with it
+        session.Store.Save("Essai", Presets.All[3].Profile); session.UpdateProfile(session.Bridge.Settings with { Left = new Stick(Dead: .11) }); session.SaveSettings(x => x with { Switch = x.Switch.WithShortcut(11, "user:Essai").WithGame("RocketLeague.exe", "preset:damos").WithGame("other.exe", "user:Gone") });
+        if (!session.SwitchTo("user:Essai") || session.ActiveName != "Essai" || session.Dirty) problems.Add("switch: " + session.ActiveName); if (session.SwitchTo("user:Gone")) problems.Add("switch: a missing profile was found"); if (!session.SwitchTo("preset:native") || session.Bridge.Settings.Left.Dead != .11 || !session.Dirty) problems.Add("switch: unsaved changes lost");
+        win.Navigate("profiles"); await Idle(); var scroll = First<ScrollViewer>(Root, x => x.IsVisible && x.ScrollableHeight > 0); scroll?.ScrollToEnd(); await Idle(); Picture($"{lang}-switch"); Texts(Root, "switch");
+        ProfileFlash.Say("Essai"); await Task.Delay(200); await Idle(); if (win.OwnedWindows.Count > 0) notes.Add("owned windows: " + win.OwnedWindows.Count);
+        // filters on a measured pad, health results with an earlier test
+        var side = new StickCal(new(), new(), null, new StickRim([.. Enumerable.Repeat(1.0, StickRim.Count)]), .0021, new StickFilter(true, .0035, false, .14, 24)); session.SaveCalibration("Test", new PadCal(side, side with { Tremble = .0002, Filter = new(false, 0, false, .02, 8) })); session.UpdateProfile(session.Bridge.Settings with { Right = new Stick(Dead: .05) });
+        win.Navigate("calibration"); await Idle(); First<ScrollViewer>(Root, x => x.IsVisible && x.ScrollableHeight > 0)?.ScrollToEnd(); await Idle(); Picture($"{lang}-filters"); Texts(Root, "filters"); if (First<FilterCard>(Root, c => c.IsVisible) == null) problems.Add("filters not shown in the advanced mode");
+        string key = session.CalPad?.Key ?? ""; new HealthHistory().Add(new(new DateTime(2026, 12, 3, 20, 0, 0), key, "Test", new(.002, .02, .99, .01, 0, .05), new(.002, .02, .99, .01, 0, .05))).Add(new(new DateTime(2026, 12, 25, 20, 0, 0), key, "Test", new(.004, .05, .96, .06, 0, .08), new(.002, .02, 1, .01, .03, .04))).SaveTo(AppPaths.HealthFile);
+        win.OnLanguageChanged(lang == "fr" ? "en" : "fr"); win.OnLanguageChanged(lang); win.Navigate("diag"); await Idle(); Picture($"{lang}-health"); Texts(Root, "health"); if (First<TextBlock>(Root, t => t.IsVisible && t.Text.StartsWith("✖ " + Loc.T("hlt.jump.name"))) == null) problems.Add("health: the result is not shown");
+    }
+
+    static void Picture(string name, FrameworkElement? of = null)
+    {
+        var r = of ?? Root; double z = Ui.Zoom; var bmp = new RenderTargetBitmap((int)Math.Ceiling(r.ActualWidth * z), (int)Math.Ceiling(r.ActualHeight * z), 96, 96, PixelFormats.Pbgra32);
         var v = new DrawingVisual(); using (var dc = v.RenderOpen()) { var box = new Rect(0, 0, r.ActualWidth * z, r.ActualHeight * z); dc.DrawRectangle(Ui.Bg, null, box); dc.DrawRectangle(new VisualBrush(r) { Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, r.ActualWidth * z, r.ActualHeight * z) }, null, box); }
         bmp.Render(v); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bmp)); using var f = File.Create(Path.Combine(folder, name + ".png")); png.Save(f);
     }
@@ -57,7 +96,7 @@ internal static class UiCheck
     {
         foreach (var (page, steps) in Tours.All)
         {
-            win.Navigate(page); await Idle(); Picture($"{setup}-{page}"); int seen = 0;
+            win.Navigate(page); await Idle(); Picture($"{setup}-{page}"); Texts(Root, $"{setup} {page}"); int seen = 0;
             win.StartTour(); await Idle();
             if (win.Tour is not { } tour) { problems.Add($"{setup} {page}: no tour"); continue; }
             int expected = steps.Count(s => !s.Optional || session.Settings.AdvancedMode); if (tour.Count != expected) problems.Add($"{setup} {page}: {tour.Count} bubbles, {expected} expected");

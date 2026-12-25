@@ -10,12 +10,12 @@ internal sealed class DiagPage : Grid
     readonly Session session;
     readonly TextBlock verdict = Ui.Label("", 14, true), detail = Ui.Label("", 12, false, Ui.Muted), status = Ui.Label("", 12, false, Ui.Ok);
     readonly TextBox log = new() { IsReadOnly = true, Height = 220, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 11, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
-    readonly Button check, fix;
+    readonly Button check, fix; readonly HealthCard health;
     ProbeResult? lastProbe; VisibilityVerdict? lastVerdict;
 
     public DiagPage(Session s)
     {
-        session = s;
+        session = s; health = new HealthCard(s);
         check = Ui.Btn(Loc.T("diag.check"), async (_, _) => await Check(), true);
         fix = Ui.Btn(Loc.T("diag.fix"), async (_, _) => await Fix()); fix.Visibility = System.Windows.Visibility.Collapsed;
         var restore = Ui.Btn(Loc.T("diag.restore"), async (_, _) => await Restore());
@@ -26,6 +26,7 @@ internal sealed class DiagPage : Grid
 
         var page = Ui.Stack(Ui.Title("diag.title"), new Border { Height = 10 },
             Ui.Card(Ui.Stack(Ui.Label(Loc.T("diag.check.desc"), 13, false, Ui.Muted), new Border { Height = 8 }, Ui.Row(Ui.Mark(check, "diag.check"), fix), verdict, detail)),
+            health,
             Ui.Card(Ui.Stack(Ui.Row(Ui.Mark(restore, "diag.restore"), Ui.Mark(report, "diag.report")), new Border { Height = 4 }, Ui.Row(self, uninstall, Ui.Mark(recovery, "diag.recovery")), status, new Border { Height = 8 },
                 Ui.Check(Loc.T("diag.autoreport"), s.Settings.AutoReport, v => session.SaveSettings(x => x with { AutoReport = v }), Loc.T("diag.autoreport.hint")))),
             Ui.Card(Ui.Stack(Ui.H2("diag.log"), log)));
@@ -34,6 +35,8 @@ internal sealed class DiagPage : Grid
         Log.Line += OnLog;
         Unloaded += (_, _) => Log.Line -= OnLog;
     }
+
+    public void Tick(Snapshot s) => health.Tick(s);
 
     void OnLog(string line) => Dispatcher.BeginInvoke(() => { log.AppendText(line + Environment.NewLine); log.ScrollToEnd(); });
 
