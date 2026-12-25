@@ -6,14 +6,15 @@ namespace ProInput;
 /// <param name="Full">How the circle is made. True: the whole travel of each direction is scaled so that it ends at 100 % on the physical stop, with no dead travel at the end.
 /// False (the only way before 0.14.1, hence the value of a calibration that does not say): the inside is left as it is, what goes beyond 100 % is cut, which leaves dead travel there.</param>
 /// <param name="Clipped">The pad stops its axes by itself before the stick touches its stop (see IsClipped).</param>
-public sealed record StickRim(double[] Radii, bool On = true, bool Full = false, bool Clipped = false)
+/// <param name="Margin">How long before the measured outline 100 % is reached (0.02 = 2 %), so that a push softer than those of the calibration still gives it. 1 % before 0.14.2.</param>
+public sealed record StickRim(double[] Radii, bool On = true, bool Full = false, bool Clipped = false, double Margin = .01)
 {
     public const int Count = 72;      // one radius every 5°, linear in between
-    /// <summary>Full output is reached 1 % before the measured rim: a slightly softer push, or measurement noise, still gives 100 % in every direction.</summary>
-    public const double Margin = .99;
+    /// <summary>Margins offered, and the one of a new calibration. The outline keeps the farthest reading of three turns, made while leaning on the stop: a usual push reads a little less.</summary>
+    public const double NewMargin = .02, MostMargin = .08;
 
-    public bool Equals(StickRim? o) => o is not null && On == o.On && Full == o.Full && Clipped == o.Clipped && (ReferenceEquals(Radii, o.Radii) || Radii.AsSpan().SequenceEqual(o.Radii));
-    public override int GetHashCode() => HashCode.Combine(On, Full, Clipped, Radii.Length, Radii.Length > 0 ? Radii[0] : 0);
+    public bool Equals(StickRim? o) => o is not null && On == o.On && Full == o.Full && Clipped == o.Clipped && Margin == o.Margin && (ReferenceEquals(Radii, o.Radii) || Radii.AsSpan().SequenceEqual(o.Radii));
+    public override int GetHashCode() => HashCode.Combine(On, Full, Clipped, Margin, Radii.Length, Radii.Length > 0 ? Radii[0] : 0);
 
     /// <summary>Measured radius in the direction of (x, y).</summary>
     public double At(double x, double y)
@@ -40,7 +41,7 @@ public sealed record StickRim(double[] Radii, bool On = true, bool Full = false,
     [JsonIgnore] public double Error => Radii.Average(r => Math.Abs(r - 1));
     [JsonIgnore] public double Min => Radii.Min();
     [JsonIgnore] public double Max => Radii.Max();
-    [JsonIgnore] public bool Valid => Radii is { Length: Count } && Radii.All(r => double.IsFinite(r) && r is >= .6 and <= 1.5);
+    [JsonIgnore] public bool Valid => Radii is { Length: Count } && Margin is >= 0 and <= MostMargin && Radii.All(r => double.IsFinite(r) && r is >= .6 and <= 1.5);
 
     /// <summary>Builds the outline from the outermost positions met in each direction (calibrated coordinates). Null when a part of the turn is missing or makes no sense.</summary>
     public static StickRim? From(IEnumerable<Vec> outermost)
@@ -64,7 +65,7 @@ public sealed record StickRim(double[] Radii, bool On = true, bool Full = false,
             double gap = hi.A - lo.A; if (gap > 20 * Math.PI / 180) return null;      // a hole in the turn
             radii[i] = Math.Round(gap < 1e-9 ? hi.R : lo.R + (hi.R - lo.R) * (a - lo.A) / gap, 5);
         }
-        var rim = new StickRim(radii); return rim.Valid ? rim : null;
+        var rim = new StickRim(radii, Margin: NewMargin); return rim.Valid ? rim : null;
     }
 }
 
@@ -83,7 +84,7 @@ public static class StickShape
     {
         if (rim is not { On: true }) return asym == null ? new(x, y) : asym.Correct(x, y);
         double r = Math.Sqrt(x * x + y * y); if (r < 1e-9) return new(x, y);
-        double edge = rim.At(x, y) * StickRim.Margin, k; if (!rim.Full) edge = Math.Min(1, edge);
+        double edge = rim.At(x, y) * (1 - rim.Margin), k; if (!rim.Full) edge = Math.Min(1, edge);
         if (r >= edge) k = 1 / r;
         else
         {

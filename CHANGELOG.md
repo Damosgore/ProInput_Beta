@@ -1,4 +1,16 @@
-# ProInput 0.14.1 — Journal des versions / Changelog
+# ProInput 0.14.2 — Journal des versions / Changelog
+
+## Contour circulaire : marge réglable / Circular outline: adjustable margin (0.14.2)
+
+**FR**
+- Calibration, « Contour extérieur circulaire » : nouveau réglage **Marge avant la butée**. Si le stick n'atteint pas le bord du cercle à certains endroits, augmentez-la : pas besoin de recalibrer. La sortie de chaque stick s'affiche en direct pour la régler.
+- La marge passe de 1 à 2 % pour les nouvelles calibrations. Celles déjà enregistrées gardent 1 % tant que vous ne la changez pas.
+- Mises à jour : « Ouvrir la page de téléchargement » ouvre la page de la dernière version, et non la liste.
+
+**EN**
+- Calibration, "Circular outer outline": new **Margin before the stop** setting. If the stick does not reach the edge of the circle in some places, raise it: no need to calibrate again. The output of each stick is shown live to help.
+- The margin goes from 1 to 2% for new calibrations. Those already saved keep 1% until you change it.
+- Updates: "Open the download page" opens the page of the newest version, not the list.
 
 ## Contour circulaire sans zone morte externe / Circular outline without an outer dead zone (0.14.1)
 

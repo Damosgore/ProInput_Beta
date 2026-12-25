@@ -17,7 +17,8 @@ internal sealed class CalibrationPage : Grid
     readonly ComboBox calBox = Ui.Combo(); readonly CheckBox autoBox;
     readonly TextBlock padInfo = Ui.Label("", 13, false, Ui.Muted), calInfo = Ui.Label("", 13), calNote = Ui.Label("", 13, false, Ui.Warn);
     int seenCal = -1; bool filling, profileTouched;
-    readonly CheckBox applyCenter, applyDead, applyRim, rimOn; readonly StackPanel choices, applyMode, rimMode; readonly ChipSelector applyModeChips, rimModeChips; readonly TextBlock applyModeHint = ModeHint(), rimModeHint = ModeHint();
+    readonly CheckBox applyCenter, applyDead, applyRim, rimOn; readonly StackPanel choices, applyMode, rimMode; readonly ChipSelector applyModeChips, rimModeChips; readonly TextBlock applyModeHint = ModeHint(), rimModeHint = ModeHint(), rimNow = ModeHint();
+    readonly LabeledSlider rimMargin; readonly System.Windows.Threading.DispatcherTimer rimLater = new() { Interval = TimeSpan.FromMilliseconds(150) };
     readonly TextBlock deadText = Ui.Label(""), lapText = Ui.Label("", 15, true, Ui.Accent);
     readonly Stopwatch clock = Stopwatch.StartNew();
 
@@ -58,6 +59,10 @@ internal sealed class CalibrationPage : Grid
         applyDead = Ui.Check("", true, _ => { }); applyDead.Content = Ui.Stack(deadText, Ui.Label(Loc.T("cal.applydead.hint"), 12, false, Ui.Muted));
         choices = Ui.Stack(new Border { Height = 8 }, Ui.Label(Loc.T("cal.choices"), 13, true, Ui.Muted), applyCenter, applyRim, applyMode, applyDead, new Border { Height = 8 });
         (rimMode, rimModeChips) = ModePart(rimModeHint, full => EditRim((r, x, y) => r.Use(r.On, full, x, y)));
+        rimMargin = new LabeledSlider(Loc.T("cal.rim.margin"), 0, StickRim.MostMargin, StickRim.NewMargin, v => (v * 100).ToString("0.0") + " %", .005, Loc.T("cal.rim.margin.hint"));
+        rimMargin.Changed += () => { rimLater.Stop(); rimLater.Start(); };      // one save when the slider pauses, not one per step
+        rimLater.Tick += (_, _) => { rimLater.Stop(); double m = rimMargin.Value; EditRim((r, _, _) => r with { Margin = m }); };
+        rimMode.Children.Add(rimMargin); rimMode.Children.Add(rimNow);
         rimOn = Ui.Check(Loc.T("cal.rim.on"), true, on => EditRim((r, _, _) => r with { On = on }), Loc.T("cal.rim.hint"));
 
         ringLeft = Ui.Btn(Loc.T("cal.asym.left"), (_, _) => StartRing(0), true);
@@ -136,6 +141,7 @@ internal sealed class CalibrationPage : Grid
         var bc = session.Bridge.Calibration; bool rim = bc.Left.Rim != null || bc.Right.Rim != null;
         rimOn.Visibility = rim ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed; rimOn.IsChecked = bc.Left.Rim is { On: true } || bc.Right.Rim is { On: true };
         rimMode.Visibility = UpdateView.If(rimOn.IsChecked == true); ShowMode(rimModeChips, rimModeHint, (bc.Left.Rim ?? bc.Right.Rim)?.Full ?? true, bc.Left.Rim is { Clipped: true } || bc.Right.Rim is { Clipped: true });
+        if (!rimLater.IsEnabled) rimMargin.SetSilently((bc.Left.Rim ?? bc.Right.Rim)?.Margin ?? StickRim.NewMargin);
         calNote.Text = a.Reason switch
         {
             CalReason.LastUsed when pad != null && book.Entries.Count > 1 => Loc.T("cal.why.lastused"),
@@ -470,6 +476,11 @@ internal sealed class CalibrationPage : Grid
             // hollow dot = the stick after centre / range calibration, filled dot = with the asymmetry and rim corrections
             var c = Calibrated(raw, st); var even = StickShape.Correct(c.X, c.Y, st.Asym, st.Rim);
             v.Set(c, even, 0, null, st.Asym != null || st.Rim != null);
+        }
+        if (rimMode.IsVisible)
+        {
+            string Out(Vec raw, Stick st) { var c = Calibrated(raw, st); var o = StickShape.Correct(c.X, c.Y, st.Asym, st.Rim); return (Math.Min(1, Math.Sqrt(o.X * o.X + o.Y * o.Y)) * 100).ToString("0.0"); }
+            string now = Loc.T("cal.rim.now", Out(s.Raw.L, StickOf(p, 0)), Out(s.Raw.R, StickOf(p, 1))); if (rimNow.Text != now) rimNow.Text = now;
         }
         // the measurements with the ring: earlier outlines as lines, the one under way filled, and the perfect circle dashed
         for (int i = 0; i < 2; i++)

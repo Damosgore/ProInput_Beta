@@ -1285,7 +1285,7 @@ Test("a round inside stays round when the axes are clipped and the diagonals go 
     {
         double lo = 9, hi = 0;
         for (int d = 0; d < 360; d += 2) { double a = d * Math.PI / 180; var o = Engine.Apply(new(ring * Math.Cos(a), ring * Math.Sin(a)), s); double m = Math.Sqrt(o.X * o.X + o.Y * o.Y); lo = Math.Min(lo, m); hi = Math.Max(hi, m); }
-        True(hi - lo < .012, $"circle of {ring}: {lo} to {hi}");
+        True(hi - lo < .016, $"circle of {ring}: {lo} to {hi}");
     }
     for (int d = 0; d < 360; d++) { double a = d * Math.PI / 180; var o = Engine.Apply(new(Math.Clamp(Clipped(a) * Math.Cos(a), -1, 1), Math.Clamp(Clipped(a) * Math.Sin(a), -1, 1)), s); True(Near(Math.Sqrt(o.X * o.X + o.Y * o.Y), 1, .005), "rim at " + d); }
 });
@@ -1298,7 +1298,7 @@ Test("whole travel: every direction ends at 100 % on its stop, with one sensitiv
     for (int d = 0; d < 360; d += 3)
     {
         double a = d * Math.PI / 180, last = 0; True(Out(a, 1, s) > .99, "stop at " + d);
-        foreach (double part in new[] { .2, .5, .8, .95 }) { double o = Out(a, part, s); True(Near(o, part / StickRim.Margin, .012), $"{d}°, {part} of the travel: {o}"); True(o > last); last = o; }      // the same everywhere, also inside
+        foreach (double part in new[] { .2, .5, .8, .95 }) { double o = Out(a, part, s); True(Near(o, part / (1 - StickRim.NewMargin), .012), $"{d}°, {part} of the travel: {o}"); True(o > last); last = o; }      // the same everywhere, also inside
         for (double part = .7; part < 1; part += .005) if (Out(a, part, cut) >= .9999) { dead = Math.Max(dead, 1 - part); break; }
     }
     True(dead > .08, "the other method loses the end of the diagonals: " + dead);
@@ -1321,9 +1321,16 @@ Test("whole travel with a ring: ring and stop both round", () =>
         True(Near(Len(.78 * skew.FactorAt(a)), .78, 1e-9) && Near(Len(rim.At(cx, cy)), 1, 1e-9) && Len(rim.At(cx, cy) * .98) < 1, "at " + d); for (double r = .002; r < 1.4; r += .002) { double m = Len(r); True(m >= last - 1e-12 && m - last < .006); last = m; }
     }
 });
+Test("margin before the stop: a softer push than during the calibration still gives 100 %, in every direction", () =>
+{
+    static double Open(double a) => .84 * Rawish(a); var s = CalibrationSession.Apply(Profile.Default, Guided(Open).Left, null, false, true).Left; True(s.Rim!.Margin == StickRim.NewMargin, "new calibration");
+    double Least(double push, double margin) => Enumerable.Range(0, 360).Min(d => { double a = d * Math.PI / 180, r = Open(a) * push; var o = Engine.Apply(new(r * Math.Cos(a), r * Math.Sin(a)), s with { Rim = s.Rim with { Margin = margin } }); return Math.Sqrt(o.X * o.X + o.Y * o.Y); });
+    True(Least(.985, .01) < .998, "1 % was not enough: " + Least(.985, .01)); True(Least(.985, .02) > .9999, "2 %: " + Least(.985, .02)); True(Least(.96, .045) > .9999 && Least(.96, .02) < .985, "adjustable");
+    True(!(s.Rim with { Margin = .5 }).Valid && !(s.Rim with { Margin = double.NaN }).Valid && !(s.Rim with { Margin = -.1 }).Valid, "damaged value refused");
+});
 Test("a calibration saved before 0.14.1 keeps its method", () =>
 {
-    var old = Json.Deserialize<StickRim>("{\"Radii\":[" + string.Join(",", Enumerable.Repeat("1.1", StickRim.Count)) + "],\"On\":true}")!; True(old is { On: true, Full: false, Clipped: false, Valid: true });
+    var old = Json.Deserialize<StickRim>("{\"Radii\":[" + string.Join(",", Enumerable.Repeat("1.1", StickRim.Count)) + "],\"On\":true}")!; True(old is { On: true, Full: false, Clipped: false, Margin: .01, Valid: true });
     True(Json.Deserialize<StickRim>(Json.Serialize(old with { Full = true, Clipped = true })) is { Full: true, Clipped: true } && old != (old with { Full = true }));
 });
 Test("native gate with a dead zone keeps the corrected circle", () =>

@@ -101,6 +101,8 @@ internal static class UiCheck
             ((Action<int>)typeof(ChipSelector).GetField("Picked", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(chips)!)(pick); await Idle();
             if (session.Bridge.Calibration.Left.Rim is not { On: true } r || r.Full != (pick == 0) || chips.Selected != pick) problems.Add($"outline: method {pick} not applied");
         }
+        if (First<LabeledSlider>(Root, c => c.IsVisible) is not { } slider) problems.Add("outline: no margin");
+        else { First<Slider>(slider, _ => true)!.Value = .035; await Task.Delay(400); await Idle(); if (session.Bridge.Calibration.Right.Rim is not { Full: true, Margin: > .034 and < .036 }) problems.Add($"outline: margin not applied, {session.Bridge.Calibration.Right.Rim?.Margin}"); }
         Picture("outline-full");
     }
 
