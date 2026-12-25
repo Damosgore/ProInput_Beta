@@ -163,11 +163,12 @@ internal sealed class WizardWindow : Window
         (activationText.Text, activationText.Foreground) = v switch
         {
             VisibilityVerdict.Ok => ("✔ " + Loc.T("setup.activate.ok"), Ui.Ok), VisibilityVerdict.StillVisible => ("✖ " + Loc.T("diag.still"), Ui.Err),
+            VisibilityVerdict.Leftover => ("▲ " + Session.LeftoverText.What + "\n" + Session.LeftoverText.How, Ui.Warn),
             VisibilityVerdict.VirtualMissing => ("▲ " + Loc.T("diag.virtmissing"), Ui.Warn), _ => ("▲ " + Loc.T("diag.unknown"), Ui.Warn),
         };
         if (v == VisibilityVerdict.StillVisible && result!.Warnings.Contains("msg.persist_reboot")) activationText.Text += "\n" + Loc.T("msg.persist_reboot");
         if (result!.Warnings.Contains("msg.allowlist_apps")) activationText.Text += "\n\n" + Loc.T("msg.allowlist_apps", HidHideModel.AppNames(session.AllowedApps));
-        fix!.Visibility = UpdateView.If(v == VisibilityVerdict.StillVisible);
+        fix!.Visibility = UpdateView.If(v is VisibilityVerdict.StillVisible or VisibilityVerdict.Leftover);
     }
 
     async Task ActivateAsync()

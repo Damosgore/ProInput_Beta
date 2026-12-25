@@ -81,8 +81,8 @@ internal static class Recovery
         }
         catch (Exception e) { items.Add(new(RecStatus.Info, Loc.T("rec.pad"), e.Message)); }
 
-        if (DevNode.VirtualHidPads().Length > 0 && !Process.GetProcessesByName("ProInput").Any(p => p.Id != Environment.ProcessId))
-        {   // virtual PlayStation pads still present while ProInput does not run
+        if (DevNode.VirtualPads().Count > 0 && !Process.GetProcessesByName("ProInput").Any(p => p.Id != Environment.ProcessId))
+        {   // virtual pads still present while ProInput does not run
             int left = await Task.Run(Bridge.RemoveLeftovers);
             items.Add(left == 0 ? new(RecStatus.Ok, Loc.T("rec.ghosts"), Loc.T("rec.ghosts.ok")) : new(RecStatus.Problem, Loc.T("rec.ghosts"), Loc.T("rec.ghosts.left", left)));
             if (left > 0) allOk = false;

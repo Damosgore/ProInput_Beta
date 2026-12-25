@@ -117,6 +117,7 @@ internal sealed class HomePage : Grid
         {
             VisibilityVerdict.Ok => ("✔ " + Loc.T("dash.ver.ok", session.LastVerdictAt.ToString("t")), Ui.Ok),
             VisibilityVerdict.StillVisible => ("✖ " + Loc.T("diag.still"), Ui.Err),
+            VisibilityVerdict.Leftover => ("▲ " + Session.LeftoverText.What, Ui.Warn),
             VisibilityVerdict.VirtualMissing => ("• " + Loc.T("diag.virtmissing"), Ui.Warn),
             VisibilityVerdict.Unknown => ("• " + Loc.T("diag.unknown"), Ui.Warn),
             _ => ("• " + Loc.T("dash.ver.none"), Ui.Muted),
@@ -139,7 +140,7 @@ internal sealed class HomePage : Grid
         hhText.Text = string.Join("\n", parts);
         mainBtn.Content = Loc.T(s.Virtual ? "btn.stop" : "btn.start"); mainBtn.IsEnabled = !session.Busy;
         System.Windows.Automation.AutomationProperties.SetName(mainBtn, (string)mainBtn.Content);
-        bool problem = s.State == BridgeState.Error || v is VisibilityVerdict.StillVisible or VisibilityVerdict.Unknown || session.RecoveryNotice != null;
+        bool problem = s.State == BridgeState.Error || v is VisibilityVerdict.StillVisible or VisibilityVerdict.Unknown or VisibilityVerdict.Leftover || session.RecoveryNotice != null;
         diagBtn.Visibility = problem ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
         noteText.Text = session.SaveError != null ? "▲ " + Loc.T("dash.saveerror", session.SaveError) : "";
     }

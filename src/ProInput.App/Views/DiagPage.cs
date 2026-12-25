@@ -47,11 +47,12 @@ internal sealed class DiagPage : Grid
         {
             VisibilityVerdict.Ok => ("✔ " + Loc.T("diag.ok"), Ui.Ok),
             VisibilityVerdict.StillVisible => ("✖ " + Loc.T("diag.still"), Ui.Err),
+            VisibilityVerdict.Leftover => ("▲ " + Session.LeftoverText.What, Ui.Warn),
             VisibilityVerdict.Unknown => ("• " + Loc.T("diag.unknown"), Ui.Warn),
             _ => ("• " + Loc.T("diag.virtmissing"), Ui.Warn),
         };
-        detail.Text = Loc.T("diag.xinput", p.XInput.Count) + "\n" + Loc.T("diag.joys", string.Join(" | ", p.Joysticks.Select(j => j.ToString())));
-        fix.Visibility = v == VisibilityVerdict.StillVisible && session.HidHide != null ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        detail.Text = Loc.T("diag.xinput", p.XInput.Count) + "\n" + Loc.T("diag.joys", string.Join(" | ", p.Joysticks.Select(j => j.ToString()))) + (v == VisibilityVerdict.Leftover ? "\n" + Session.LeftoverText.How : "");
+        fix.Visibility = v == VisibilityVerdict.StillVisible && session.HidHide != null || v == VisibilityVerdict.Leftover ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
     }
 
     async Task Run(Func<Task> body)
@@ -77,8 +78,8 @@ internal sealed class DiagPage : Grid
     {
         var progress = new Progress<string>(k => status.Text = Loc.T(k));
         await session.FixAsync(progress);
-        status.Foreground = Ui.Ok; status.Text = Loc.T("diag.fixdone");
-        var (v, p) = await session.CheckDetailedAsync(); Show(v, p);
+        status.Foreground = Ui.Ok; status.Text = "";
+        var (v, p) = await session.CheckDetailedAsync(); Show(v, p); if (v != VisibilityVerdict.Leftover) status.Text = Loc.T("diag.fixdone");
     });
 
     Task Restore() => Run(async () =>

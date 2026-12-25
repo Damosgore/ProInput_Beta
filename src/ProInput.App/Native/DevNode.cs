@@ -42,6 +42,13 @@ internal static class DevNode
     /// <summary>HID nodes of the virtual PlayStation pads present now, running or left behind.</summary>
     public static string[] VirtualHidPads() => Present(DeviceRestart.VirtualHid.TrimEnd('\\'));
 
+    /// <summary>Every virtual pad present now, Xbox ones included, running or left behind.</summary>
+    public static List<VirtualNode> VirtualPads() => DeviceRestart.VirtualPads(Present("ROOT").Concat(Present("SWD")), id =>
+    {
+        try { using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\" + id); return k?.GetValue("HardwareID") as string[] ?? []; }
+        catch (Exception e) { Log.WarnOnce("hardware-id", "Hardware ids not readable: " + e.Message); return []; }
+    });
+
     /// <summary>USB serial number of the only connected device with this VID/PID; null when it has none, or when several are connected (which one is being read is then unknown).</summary>
     public static string? UsbSerial(ushort vid, ushort pid) =>
         vid != 0 && Present($@"USB\VID_{vid:X4}&PID_{pid:X4}") is [var only] ? PadKey.SerialFromUsbInstance(only) : null;

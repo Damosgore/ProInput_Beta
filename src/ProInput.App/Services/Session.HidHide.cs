@@ -109,7 +109,7 @@ internal sealed partial class Session
     {
         var probe = await VisibilityProbe.RunAsync();
         var sig = hideIdentity ?? Bridge.Current?.Signature ?? Settings.LastPad ?? new PadSignature(0, 0, "");
-        var v = VisibilityCheck.Evaluate(probe, sig, Bridge.ActivePad); LastVerdict = v; LastVerdictAt = DateTime.Now;
+        var v = VisibilityCheck.Evaluate(probe, sig, Bridge.ActivePad, await Task.Run(Bridge.Ghosts)); LastVerdict = v; LastVerdictAt = DateTime.Now;
         return (v, probe);
     }
 
@@ -126,8 +126,25 @@ internal sealed partial class Session
     /// <summary>Manual "fix" button: stronger hiding, then verify.</summary>
     public Task<VisibilityVerdict> FixAsync(IProgress<string>? progress = null) => Exclusive(() => FixCoreAsync(progress));
 
+    /// <summary>What to say about the virtual pads that are too many, and what to do.</summary>
+    public static (string What, string How) LeftoverText => Bridge.OtherOwner == "" ? (Loc.T("diag.leftover"), Loc.T("diag.leftover.how")) : (Loc.T("diag.leftover.other", Bridge.OtherOwner), Loc.T("diag.leftover.other.how"));
+
+    /// <summary>Removes the virtual pads left behind, then puts the pad and the virtual pad back as they were.</summary>
+    async Task RemoveGhostsAsync(IProgress<string>? progress)
+    {
+        var sig = Bridge.Current?.Signature ?? Settings.LastPad; bool wasActive = Bridge.Snapshot.Virtual; progress?.Report("diag.leftover.removing");
+        int left = await Bridge.RemoveLeftoversNow(); Log.Info($"Virtual pads left behind: {left} after the cleanup");
+        if (sig != null && !await Bridge.OpenBest(sig, 6000)) throw new InvalidOperationException(Loc.T("msg.padlost"));
+        if (wasActive) { await Bridge.StartVirtual(); await Task.Delay(1200); }
+    }
+
     async Task<VisibilityVerdict> FixCoreAsync(IProgress<string>? progress)
     {
+        if (LastVerdict == VisibilityVerdict.Leftover || (await Task.Run(Bridge.Ghosts)).Count > 0)
+        {
+            await RemoveGhostsAsync(progress);
+            if ((await CheckDetailedAsync()).Verdict is var now and not VisibilityVerdict.StillVisible) return now;
+        }
         if (HidHide == null) throw new InvalidOperationException(Loc.T("msg.hidehide_missing"));
         var sig = Bridge.Current?.Signature ?? Settings.LastPad ?? throw new InvalidOperationException(Loc.T("pad.none"));
         bool wasActive = Bridge.Snapshot.Virtual;

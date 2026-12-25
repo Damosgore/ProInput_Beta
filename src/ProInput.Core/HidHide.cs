@@ -252,7 +252,7 @@ public sealed record ProbeResult(IReadOnlyList<ProbeXInput> XInput, IReadOnlyLis
 }
 
 /// <summary>Unknown = the check could not be carried out (error, time-out, no data): never shown as a success.</summary>
-public enum VisibilityVerdict { Ok, StillVisible, VirtualMissing, Unknown }
+public enum VisibilityVerdict { Ok, StillVisible, VirtualMissing, Unknown, Leftover }
 
 public static class VisibilityCheck
 {
@@ -261,25 +261,26 @@ public static class VisibilityCheck
     /// <summary>Ok = a single controller is visible. The physical pad is visible if it shows up in XInput slots beyond the virtual one
     /// or in the legacy joystick list with its own VID/PID. A PlayStation virtual pad is no XInput device: it must show up in the joystick list instead,
     /// once, and when the real pad has the same VID/PID (a DualShock 4 behind a virtual DualShock 4) that one entry is the virtual pad, not a leak.</summary>
-    public static VisibilityVerdict Evaluate(ProbeResult? r, PadSignature pad, VirtualPadInfo? virt = null)
+    /// <param name="ghosts">Virtual pads left by an earlier run: games see them too, and they can carry the real pad's identity. They are taken off the count first, so the real pad is not accused.</param>
+    public static VisibilityVerdict Evaluate(ProbeResult? r, PadSignature pad, VirtualPadInfo? virt = null, IReadOnlyCollection<VirtualNode>? ghosts = null)
     {
         if (r is null) return VisibilityVerdict.Unknown;
         virt ??= VirtualPads.Xbox360;
-        int xin = r.XInput.Count;
-        int padJoy = r.Joysticks.Count(j => j.Vid == pad.Vid && j.Pid == pad.Pid);
-        int virtJoy = r.Joysticks.Count(j => j.Vid == virt.Vid && j.Pid == virt.Pid);
+        int Seen(ushort vid, ushort pid) => Math.Max(0, r.Joysticks.Count(j => j.Vid == vid && j.Pid == pid) - (ghosts?.Count(g => g.Vid == vid && g.Pid == pid) ?? 0));
+        bool left = ghosts is { Count: > 0 }; int xin = r.XInput.Count, padJoy = Seen(pad.Vid, pad.Pid), virtJoy = Seen(virt.Vid, virt.Pid);
         bool sameIdentity = pad.Vid == virt.Vid && pad.Pid == virt.Pid;
         if (virt.XInput)
         {
             if (xin == 0) return VisibilityVerdict.VirtualMissing;
-            if (xin > 1) return VisibilityVerdict.StillVisible;
+            if (xin > 1 && !left) return VisibilityVerdict.StillVisible;
         }
         else
         {
-            if (virtJoy == 0) return VisibilityVerdict.VirtualMissing;
+            if (virtJoy == 0 && !left) return VisibilityVerdict.VirtualMissing;
             if (xin > 0 && !sameIdentity && pad.Vid == VirtVid) return VisibilityVerdict.StillVisible;      // a real Xbox pad (XInput) behind a PlayStation virtual pad
         }
         if (sameIdentity ? padJoy > 1 : padJoy > 0) return VisibilityVerdict.StillVisible;
-        return VisibilityVerdict.Ok;
+        // more copies of the virtual pad than the one that runs, although only one answers as an Xbox pad: older ones too
+        return left || virt.XInput && !sameIdentity && virtJoy > 1 ? VisibilityVerdict.Leftover : VisibilityVerdict.Ok;
     }
 }

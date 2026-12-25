@@ -73,6 +73,14 @@ jobs:
           if (Test-Path dist/ui/result.txt) { Get-Content dist/ui/result.txt; Get-Content dist/ui/result.txt | Where-Object { $_ -like 'PROBLEM*' } | Select-Object -First 9 | ForEach-Object { "::error::$_" } }
           if ($p.ExitCode -ne 0) { throw "Interface check: exit code $($p.ExitCode)" }
 
+      - name: Leftover virtual pads check (real ones, made by a program that is then killed)
+        run: |
+          $p = Start-Process dist/UiCheck/ProInput.exe -ArgumentList '--ghost-check', "$PWD\dist\ghosts.txt" -PassThru
+          if (-not $p.WaitForExit(420000)) { $p.Kill(); throw "The leftover check did not finish" }
+          Get-Content "$env:TEMP\proinput-ghosts-error.txt" -ErrorAction SilentlyContinue | Tee-Object -Append dist/ghosts.txt
+          Get-Content dist/ghosts.txt; Get-Content dist/ghosts.txt | Where-Object { $_ -like 'PROBLEM*' } | Select-Object -First 9 | ForEach-Object { "::error::$_" }
+          if ($p.ExitCode -ne 0) { throw "Leftover check: exit code $($p.ExitCode)" }
+
       - name: Installer check (silent update over a running copy, then ProInput comes back)
         run: |
           $setup = (Get-ChildItem dist/ProInput-Setup-*.exe | Select-Object -First 1).FullName; $before = 0

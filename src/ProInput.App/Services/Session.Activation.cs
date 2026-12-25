@@ -86,6 +86,7 @@ internal sealed partial class Session
             {
                 await Task.Delay(1200);
                 verdict = await CheckAsync();
+                if (verdict == VisibilityVerdict.Leftover && Bridge.OtherOwner == "" && Bridge.Ghosts().Count > 0) { await RemoveGhostsAsync(progress); verdict = await CheckAsync(); }      // left behind since ProInput started
                 if (verdict == VisibilityVerdict.StillVisible)
                 {   // escalate once: also hide the USB parent container (documented XInput workaround)
                     progress?.Report("diag.fixing");

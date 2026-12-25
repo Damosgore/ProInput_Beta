@@ -152,6 +152,11 @@ public static partial class Strings
         ("setup.activate.title", "Activer et vérifier", "Activate and check"),
         ("setup.activate.text", "ProInput cache votre vraie manette, crée la manette virtuelle, puis vérifie que les jeux n'en voient qu'une seule.", "ProInput hides your real controller, creates the virtual one, then checks that games see only one."),
         ("setup.activate.ok", "Tout est prêt : vos jeux voient une seule manette.", "Everything is ready: your games see a single controller."),
+        ("diag.leftover", "Une ancienne manette virtuelle est restée : les jeux la voient en plus. Votre vraie manette est bien cachée.", "An old virtual controller was left behind: games see it as well. Your real controller is hidden."),
+        ("diag.leftover.how", "« Corriger automatiquement » la supprime. Si elle revient, fermez Steam, le navigateur et les jeux, puis recommencez.", "“Fix automatically” removes it. If it comes back, close Steam, the browser and the games, then try again."),
+        ("diag.leftover.other", "Une autre manette virtuelle est présente, et {0} utilise le même pilote. Votre vraie manette est bien cachée.", "Another virtual controller is present, and {0} uses the same driver. Your real controller is hidden."),
+        ("diag.leftover.other.how", "Fermez ce programme, puis cliquez sur « Corriger automatiquement ».", "Close that program, then click “Fix automatically”."),
+        ("diag.leftover.removing", "Suppression des anciennes manettes virtuelles…", "Removing old virtual controllers…"),
     ];
 
     static Strings() { foreach (var (k, fr, en) in Tools) { Fr.Add(k, fr); En.Add(k, en); } }

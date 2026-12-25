@@ -1,5 +1,11 @@
 namespace ProInput;
 
+/// <summary>One virtual pad present in Windows: its name there, and what it presents (0:0 = not readable).</summary>
+public sealed record VirtualNode(string Token, ushort Vid, ushort Pid)
+{
+    public override string ToString() => $"{Token}  {(Vid, Pid) switch { (0x045E, 0x028E) => "Xbox 360", (0x054C, 0x09CC) => "DualShock 4", (0x054C, 0x0CE6) => "DualSense", _ => $"{Vid:X4}:{Pid:X4}" }}";
+}
+
 /// <summary>Which Plug-and-Play nodes of a pad may be hidden and restarted, and how to read a node's state.
 /// A restart rebuilds a node's driver stack so HidHide's filter applies. It is only safe on nodes that games read through (HID collections, the XInput
 /// interface). Restarting other functions of the same pad (the audio of a DualSense or DualShock 4, the USB device itself) is pointless for hiding and,
@@ -10,6 +16,23 @@ public static class DeviceRestart
     static readonly string[] IgnoredClasses = ["MEDIA", "AudioEndpoint", "SoftwareComponent", "SoftwareDevice", "Bluetooth", "Image", "Camera", "Net", "Ports", "Biometric"];
 
     public static bool IgnoredClass(string? cls) => !string.IsNullOrWhiteSpace(cls) && IgnoredClasses.Any(c => string.Equals(c, cls.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The virtual pads among the devices present under ROOT and SWD: HIDMaestro gives every node of one pad the same name, HM_ and four or sixteen hexadecimal digits.
+    /// <paramref name="hardwareIds"/> tells what a node presents (the PlayStation ones are only named HIDCLASS).</summary>
+    public static List<VirtualNode> VirtualPads(IEnumerable<string> present, Func<string, IEnumerable<string>> hardwareIds)
+    {
+        var found = new SortedDictionary<string, (ushort Vid, ushort Pid)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var id in present)
+        {
+            int cut = id.LastIndexOf('\\'); if (cut < 0) continue;
+            var name = id[(cut + 1)..]; if (!name.StartsWith("HM_", StringComparison.OrdinalIgnoreCase) || name.Length is not (7 or 19) || !name[3..].All(Uri.IsHexDigit)) continue;
+            var known = found.GetValueOrDefault(name); if (known.Vid == 0) foreach (var text in hardwareIds(id).Prepend(id)) if (Ids(text) is { } v) { known = v; break; }
+            found[name] = known;
+        }
+        return [.. found.Select(f => new VirtualNode(f.Key, f.Value.Vid, f.Value.Pid))];
+        static (ushort, ushort)? Ids(string text) => System.Text.RegularExpressions.Regex.Match(text, "VID_([0-9A-F]{4})&PID_([0-9A-F]{4})", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } m
+            ? (Convert.ToUInt16(m.Groups[1].Value, 16), Convert.ToUInt16(m.Groups[2].Value, 16)) : null;
+    }
 
     /// <summary>Nodes created by software (ProInput's own virtual pad under ROOT\…, HIDMaestro, software devices): never hidden, never restarted.</summary>
     public static bool IsSoftwareNode(string id) =>

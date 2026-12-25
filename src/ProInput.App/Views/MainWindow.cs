@@ -200,6 +200,7 @@ internal sealed class MainWindow : Window
                 if (r.Warnings.Count > 0) Toast(string.Join("  ", r.Warnings.Select(Note)));
                 WarnHidHideMissing(r.Warnings); WarnAllowedApps(r.Warnings);
                 if (r.Verdict == VisibilityVerdict.StillVisible) Toast(Loc.T("diag.still"));
+                else if (r.Verdict == VisibilityVerdict.Leftover) Toast("▲ " + Session.LeftoverText.What);
                 else if (r.Verdict == VisibilityVerdict.Unknown) Toast(Loc.T("diag.unknown"));
                 if (!session.Settings.StartupAsked) { AskStartup(); }
             }
@@ -430,6 +431,7 @@ internal sealed class MainWindow : Window
                 if (r.Warnings.Contains("msg.persist_reboot")) Ui.Info(Loc.T("msg.persist_reboot"));
                 else Navigate("diag");
             }
+            else if (r.Verdict == VisibilityVerdict.Leftover) { Toast("▲ " + Session.LeftoverText.What); Navigate("diag"); }
             else if (r.Verdict == VisibilityVerdict.Unknown) Toast(Loc.T("diag.unknown"));
         }
         catch (Exception e)

@@ -17,7 +17,7 @@ internal sealed partial class Bridge
             ctx = new HMContext(); ctx.LoadDefaultProfiles(); ctx.InstallDriver();
             var want = wantedPad;
             var profile = ctx.GetProfile(want.ProfileId) ?? throw new InvalidOperationException(want.ProfileId + " profile missing in SDK");
-            ctrl = ctx.CreateController(profile);
+            ctrl = ctx.CreateController(profile); ownToken = $"HM_{ctrl.TransportIndex:D4}";
             activePad = want; lock (sdlGate) { touch = default; touchCounter = 0; } sendTouch = default; sendTouchCounter = 0;
             ctrl.OutputReceived += OnOutput;
             if (!want.XInput) ctrl.OutputDecoded += OnDecoded;
@@ -63,21 +63,38 @@ internal sealed partial class Bridge
 
     static Wire EncodeWire(in State s) => Wire.From(s.L.X, s.L.Y, s.R.X, s.R.Y, s.LT, s.RT, s.Buttons);
 
-    /// <summary>Removes the virtual pads of ProInput runs that ended without removing theirs (crash, power cut, a pad something held open): games still see them, and
-    /// ProInput could take one for the real pad. Never touches a pad of a program still running. Returns how many PlayStation ones are left.</summary>
+    /// <summary>The virtual pad that runs now, as Windows names it ("" = none).</summary>
+    volatile string ownToken = "";
+    /// <summary>Virtual pads present besides the one that runs: left by an earlier run, or another program's (see OtherOwner).</summary>
+    public List<VirtualNode> Ghosts() { string own = ownToken; return [.. DevNode.VirtualPads().Where(v => !v.Token.Equals(own, StringComparison.OrdinalIgnoreCase))]; }
+    /// <summary>Another running program that makes virtual pads with the same driver, seen at the last cleanup: nothing is removed by force then, its pads would go too. "" = none.</summary>
+    public static string OtherOwner { get; private set; } = "";
+
+    /// <summary>Removes the virtual pads left by earlier runs: games still see them, and ProInput could take one for the real pad. The driver's own cleanup only takes those whose program it can still name.
+    /// A pad left when the PC is switched off, or by a crash followed by a restart, comes back with Windows without that name, and stayed for ever: one more each time. When no other program uses the driver,
+    /// whatever is left is ours to remove. Never call it while a virtual pad runs. Returns how many are left.</summary>
     public static int RemoveLeftovers()
     {
         try
         {
             if (!Components.IsHidMaestroDriverInstalled()) return 0;
-            int before = DevNode.VirtualHidPads().Length; var sw = Stopwatch.StartNew();
+            var before = DevNode.VirtualPads(); var sw = Stopwatch.StartNew(); OtherOwner = "";
             HMContext.RemoveAllVirtualControllers(HMCleanupScope.Orphaned, preserveInstall: true);
-            var left = DevNode.VirtualHidPads();
-            if (before > 0 || left.Length > 0) Log.Warn($"Virtual pads left by an earlier run: {before} found, {left.Length} still there after the cleanup ({sw.ElapsedMilliseconds} ms)" + string.Concat(left.Select(i => "\n    " + i)));
-            return left.Length;
+            var left = DevNode.VirtualPads();
+            if (left.Count > 0)
+            {
+                var others = HMUninstall.Preview().RunningPrograms.Where(p => p.ProcessId != Environment.ProcessId).ToList();
+                if (others.Count > 0) OtherOwner = string.Join(", ", others.Select(p => p.ImagePath is { } f ? Path.GetFileName(f) : "PID " + p.ProcessId));
+                else { HMContext.RemoveAllVirtualControllers(HMCleanupScope.Everything, preserveInstall: true); left = DevNode.VirtualPads(); }
+            }
+            if (before.Count > 0) Log.Warn($"Virtual pads left by an earlier run: {before.Count} found, {left.Count} still there after the cleanup ({sw.ElapsedMilliseconds} ms){(OtherOwner == "" ? "" : ", in use by " + OtherOwner)}" + string.Concat(before.Select(i => "\n    " + i)));
+            return left.Count;
         }
-        catch (Exception e) { Log.Handled("Removing virtual pads left by an earlier run", e); return DevNode.VirtualHidPads().Length; }
+        catch (Exception e) { Log.Handled("Removing virtual pads left by an earlier run", e); return DevNode.VirtualPads().Count; }
     }
+
+    /// <summary>The same, during a run: the virtual pad and everything SDL holds are let go first (SDL opens every PlayStation pad, the ones left behind too).</summary>
+    public async Task<int> RemoveLeftoversNow() { await CloseAll(); return await Post(RemoveLeftovers); }
 
     /// <summary>Stops and removes the virtual pad. <paramref name="reopen"/>: the source is still wanted afterwards (preview).
     /// SDL opens every PlayStation pad it sees, ProInput's own virtual one included, and Windows does not remove a device that a program holds open: the removal
@@ -95,9 +112,9 @@ internal sealed partial class Bridge
         rumble.Set(0, 0); rumbleSeen = rumble.Read().Generation; rumbleSent = false;
         try { if (c != null) { c.OutputReceived -= OnOutput; c.OutputDecoded -= OnDecoded; try { c.SubmitState(default); } catch (Exception e) { Log.Handled("Sending a neutral state before removing the virtual pad", e); } c.Dispose(); } } catch (Exception e) { Log.Error("Dispose controller", e); }
         try { ctx?.Dispose(); } catch (Exception e) { Log.Error("Dispose context", e); }
-        ctx = null;
+        ctx = null; ownToken = "";
+        if (c != null && DevNode.VirtualPads() is { Count: > 0 } left) Log.Warn("The virtual pad is still there after its removal, another program (Steam, a game) holds it open; it goes at the next start of ProInput, or with \"Fix automatically\":" + string.Concat(left.Select(i => "\n    " + i)));
         if (!letGo) return;
-        if (DevNode.VirtualHidPads() is { Length: > 0 } left) Log.Warn("The virtual pad is still there after its removal, another program (Steam, a game) holds it open; it goes when that program closes, or at the next start of ProInput:" + string.Concat(left.Select(i => "\n    " + i)));
         if (!reopen || quitting || source == null) return;
         Device? again = null;
         for (int i = 0; i < 6 && again == null; i++)

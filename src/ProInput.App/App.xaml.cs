@@ -25,6 +25,8 @@ public partial class App : Application
         }
 #if UICHECK
         if (e.Args.Length == 2 && e.Args[0] == "--ui-check") { UiCheck.Run(e.Args[1]); return; }      // only in the copy built by the tests
+        if (e.Args.Length == 2 && e.Args[0] == "--ghost-check") { GhostCheck.Run(Path.GetFullPath(e.Args[1])); return; }
+        if (e.Args.Length > 1 && e.Args[0] == "--ghost-make") { _ = Task.Run(() => { try { GhostCheck.Make(e.Args[1..]); } catch (Exception x) { File.WriteAllText(Path.Combine(Path.GetTempPath(), "proinput-ghosts-error.txt"), x.ToString()); Environment.Exit(9); } }); return; }
 #endif
         background = e.Args.Any(a => string.Equals(a, "--background", StringComparison.OrdinalIgnoreCase));
         AppPaths.EnsureAll(); Log.Init(AppPaths.Logs);
@@ -73,7 +75,13 @@ public partial class App : Application
         ThreadPool.RegisterWaitForSingleObject(showSignal!, (_, _) => Dispatcher.BeginInvoke(() => mainWin?.ShowFromTray()), null, -1, false);
         quitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "ProInput.Quit");
         ThreadPool.RegisterWaitForSingleObject(quitSignal, (_, _) => Dispatcher.BeginInvoke(() => { Log.Info("Quit requested by --quit (installer)"); mainWin?.RequestQuit(); }), null, -1, false);
-        SessionEnding += (_, _) => { try { session.FlushCurrent(); } catch (Exception e) { Log.Handled("Saving the profile at Windows shutdown", e); } win.RequestQuit(); };
+        SessionEnding += (_, _) =>
+        {
+            try { session.FlushCurrent(); } catch (Exception e) { Log.Handled("Saving the profile at Windows shutdown", e); }
+            // Windows gives a program a few seconds here, and nothing afterwards: a virtual pad still there when the PC stops comes back with it, without an owner
+            try { if (session.Bridge.Snapshot.Virtual) Log.Info("Windows is closing; virtual pad removed: " + session.Bridge.StopVirtual().Wait(4000)); Log.Flush(); } catch (Exception e) { Log.Handled("Removing the virtual pad at Windows shutdown", e); }
+            win.RequestQuit();
+        };
         if (!background || !settings.CloseToTray) win.Show();
         _ = win.InitAsync();
     }

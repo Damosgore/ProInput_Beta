@@ -281,6 +281,21 @@ ProbeResult Probe(int xin, params (ushort v, ushort p)[] joys) =>
 Test("one virtual pad only = ok", () => True(VisibilityCheck.Evaluate(Probe(1, (0x045E, 0x028E)), pad) == VisibilityVerdict.Ok));
 Test("two xinput slots = still visible", () => True(VisibilityCheck.Evaluate(Probe(2), pad) == VisibilityVerdict.StillVisible));
 Test("physical pad in joy.cpl = still visible", () => True(VisibilityCheck.Evaluate(Probe(1, (0x37D7, 0x2401), (0x045E, 0x028E)), pad) == VisibilityVerdict.StillVisible));
+Test("leftover virtual pads: found by their name, Xbox and PlayStation, one entry per pad", () =>
+{
+    string[] present = [@"ROOT\VID_045E&PID_028E&IG_00\HM_0000", @"SWD\HIDMAESTRO\HM_0000", @"ROOT\HIDCLASS\HM_0001", @"ROOT\HIDCLASS\0000", @"ROOT\ACPI_HAL\0000", @"ROOT\SYSTEM\HM_TEST", @"ROOT\VID_054C&PID_0CE6\HM_0123456789ABCDEF"];
+    var pads = DeviceRestart.VirtualPads(present, id => id.Contains("HIDCLASS") ? [@"root\VID_054C&PID_09CC", "HIDMaestro"] : []);
+    True(string.Join("|", pads) == "HM_0000  Xbox 360|HM_0001  DualShock 4|HM_0123456789ABCDEF  DualSense", string.Join("|", pads));
+});
+Test("leftover virtual pads are not taken for the real pad", () =>
+{
+    var ds4 = VirtualPads.DualShock4; var realDs = new PadSignature(0x054C, 0x09CC, "DualShock 4"); VirtualNode old = new("HM_0001", 0x054C, 0x09CC), oldX = new("HM_0002", 0x045E, 0x028E);
+    True(VisibilityCheck.Evaluate(Probe(1, (0x045E, 0x028E), (0x054C, 0x09CC)), realDs, null, [old]) == VisibilityVerdict.Leftover, "real pad hidden, old DualShock 4 left");
+    True(VisibilityCheck.Evaluate(Probe(1, (0x045E, 0x028E), (0x054C, 0x09CC), (0x054C, 0x09CC)), realDs, null, [old]) == VisibilityVerdict.StillVisible, "old one AND the real pad");
+    True(VisibilityCheck.Evaluate(Probe(0, (0x054C, 0x09CC), (0x054C, 0x09CC)), realDs, ds4, [old]) == VisibilityVerdict.Leftover, "same identity everywhere");
+    True(VisibilityCheck.Evaluate(Probe(2, (0x045E, 0x028E), (0x045E, 0x028E)), pad, null, [oldX]) == VisibilityVerdict.Leftover, "old Xbox pad");
+    True(VisibilityCheck.Evaluate(Probe(1, [.. Enumerable.Repeat(((ushort)0x045E, (ushort)0x028E), 15)]), pad) == VisibilityVerdict.Leftover, "15 copies are not one pad");
+});
 Test("no xinput = virtual missing", () => True(VisibilityCheck.Evaluate(Probe(0), pad) == VisibilityVerdict.VirtualMissing));
 Test("real Xbox 360 pad source: need two entries to be a duplicate", () =>
 {
