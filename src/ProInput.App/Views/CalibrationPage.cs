@@ -80,10 +80,11 @@ internal sealed class CalibrationPage : Grid
 
         foreach (var t in new[] { stepDesc, result, warn, calInfo, calNote, asymResult, asymWarn }) Ui.HideEmpty(t);
         var page = Ui.Stack(Ui.Title("cal.title"), Ui.Sub(Loc.T("cal.intro")), new Border { Height = 12 },
-            Ui.Card(Ui.Stack(Ui.H2("cal.used"), padInfo, new Border { Height = 8 }, Ui.Row(calBox, rename, delete), calInfo, calNote, rimOn, autoBox)),
-            Ui.Card(Ui.Stack(stepTitle, stepDesc, lapText, progress, views, result, warn, choices, new Border { Height = 8 }, Ui.Row(apply, start, skip, undoBtn))),
-            Ui.Card(Ui.Stack(Ui.H2("cal.asym.title"), Ui.Sub(Loc.T("cal.asym.desc")), Ui.Label(Loc.T("cal.asym.how"), 13), new Border { Height = 8 },
-                asymState, asymOn, new Border { Height = 8 }, ringGrid, asymRun, asymProgress, new Border { Height = 8 }, asymButtons, asymResult, asymWarn)));
+            Ui.Mark(Ui.Card(Ui.Stack(Ui.H2("cal.used"), padInfo, new Border { Height = 8 }, Ui.Row(calBox, rename, delete), calInfo, calNote, rimOn, autoBox)), "cal.choice"),
+            Ui.Mark(Ui.Card(Ui.Stack(stepTitle, stepDesc, lapText, progress, views, result, warn, choices, new Border { Height = 8 }, Ui.Row(apply, start, skip, undoBtn))), "cal.card"),
+            Ui.Mark(Ui.Card(Ui.Stack(Ui.H2("cal.asym.title"), Ui.Sub(Loc.T("cal.asym.desc")), Ui.Label(Loc.T("cal.asym.how"), 13), new Border { Height = 8 },
+                asymState, asymOn, new Border { Height = 8 }, ringGrid, asymRun, asymProgress, new Border { Height = 8 }, asymButtons, asymResult, asymWarn)), "cal.asym"));
+        Ui.Mark(start, "cal.start"); Ui.Mark(choices, "cal.fixes"); Ui.Mark(applyCenter, "cal.center");
         Children.Add(Ui.Scroll(page));
 
         // message over the page after each measurement: the eyes are on the stick, not on the small text
@@ -96,6 +97,15 @@ internal sealed class CalibrationPage : Grid
         Children.Add(pop);
         Update(); Refill();
     }
+
+    /// <summary>The guided tour explains the three corrections: they are shown during the tour even without a measurement.</summary>
+    public void Touring(bool on)
+    {
+        touring = on; choices.IsEnabled = !on;
+        if (on && deadText.Text == "") deadText.Text = Loc.T("cal.applydead", "…", "…");
+        Update();
+    }
+    bool touring;
 
     // ---- saved calibrations ----
 
@@ -327,7 +337,7 @@ internal sealed class CalibrationPage : Grid
         if (set.Applied) { t.Inlines.Add(new System.Windows.Documents.Run(Loc.T("cal.asym.dots.applied")) { Foreground = Ui.Ok }); return; }
         for (int i = 0; i < Math.Max(RingSeries.Wanted, set.Count); i++)
         {
-            bool done = i < set.Count, now = ringSide == side && i == set.Count; var c = StickView.TraceColors[i % StickView.TraceColors.Length];
+            bool done = i < set.Count, now = ringSide == side && i == set.Count; var c = Zones.Traces[i % Zones.Traces.Length];
             t.Inlines.Add(new System.Windows.Documents.Run((done ? "● " : now ? "◐ " : "○ ") + (i + 1) + "    ") { Foreground = done ? new System.Windows.Media.SolidColorBrush(c) : now ? Ui.Accent : Ui.Muted });
         }
         t.Inlines.Add(new System.Windows.Documents.Run(Loc.T("cal.asym.dots", Math.Min(set.Count, RingSeries.Wanted), RingSeries.Wanted)) { Foreground = Ui.Muted });
@@ -349,7 +359,7 @@ internal sealed class CalibrationPage : Grid
         skip.Content = Loc.T(turns ? "cal.laps.skip" : "cal.ret.skip"); skip.ToolTip = Loc.T(turns ? "cal.laps.skip.hint" : "cal.ret.skip.hint");
         lapText.Visibility = turns ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed; if (turns) ShowLaps();
         start.Visibility = running ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible; progress.Visibility = running ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
-        apply.Visibility = choices.Visibility = cal.Phase == CalPhase.Done ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        apply.Visibility = cal.Phase == CalPhase.Done ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed; choices.Visibility = touring ? System.Windows.Visibility.Visible : apply.Visibility;
         if (cal.Phase == CalPhase.Done) ShowResult();
     }
 

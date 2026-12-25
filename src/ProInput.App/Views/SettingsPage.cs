@@ -2,9 +2,12 @@ using System.Windows;
 using System.Windows.Controls;
 namespace ProInput;
 
+/// <summary>What the display and update settings act on: the main window.</summary>
+internal sealed record DisplayActions(Action TextSizeChanged, Action PaletteChanged, Func<UIElement> Updates);
+
 internal sealed class SettingsPage : Grid
 {
-    public SettingsPage(Session s, Action<string> languageChanged, Action openWizard)
+    public SettingsPage(Session s, Action<string> languageChanged, Action openWizard, DisplayActions display)
     {
         var lang = Ui.Combo([Loc.T("set.lang.auto"), .. Loc.Languages.Select(l => l.Name)]);
         lang.SelectedIndex = s.Settings.Language == "" ? 0 : 1 + Math.Max(0, Array.FindIndex(Loc.Languages, l => l.Code == s.Settings.Language));
@@ -95,19 +98,34 @@ internal sealed class SettingsPage : Grid
 
         var page = Ui.Stack(Ui.Title("set.title"), new Border { Height = 10 },
             Ui.Card(Ui.Stack(Ui.H2("set.language"), lang)),
+            DisplayCard(s, display), Ui.Mark(display.Updates(), "set.updates"),
             Ui.Card(Ui.Stack(Ui.H2("mode.title"), advCheck, Ui.Row(Ui.Btn(Loc.T("wiz.open"), (_, _) => openWizard())))),
             Ui.Card(Ui.Stack(
-                Ui.Check(Loc.T("set.hide"), s.Settings.HideSource, v => s.SaveSettings(x => x with { HideSource = v }), Loc.T("set.hide.desc")),
+                Ui.Mark(Ui.Check(Loc.T("set.hide"), s.Settings.HideSource, v => s.SaveSettings(x => x with { HideSource = v }), Loc.T("set.hide.desc")), "set.hide"),
                 Ui.Check(Loc.T("set.rumble"), s.Settings.ForwardRumble, v => s.SaveSettings(x => x with { ForwardRumble = v })),
                 Ui.Check(Loc.T("set.restore"), s.Settings.RestoreOnExit, v => s.SaveSettings(x => x with { RestoreOnExit = v }), Loc.T("set.restore.desc")),
-                Ui.Check(Loc.T("set.autostart"), s.Settings.AutoConnect, v => s.SaveSettings(x => x with { AutoConnect = v }), Loc.T("set.autostart.desc")),
-                Ui.Check(Loc.T("set.startup"), s.Settings.StartWithWindows, v => SetStartup(s, v), Loc.T("set.startup.desc")),
+                Ui.Mark(Ui.Check(Loc.T("set.autostart"), s.Settings.AutoConnect, v => s.SaveSettings(x => x with { AutoConnect = v }), Loc.T("set.autostart.desc")), "set.autostart"),
+                Ui.Mark(Ui.Check(Loc.T("set.startup"), s.Settings.StartWithWindows, v => SetStartup(s, v), Loc.T("set.startup.desc")), "set.startup"),
                 Ui.Row(startupStatus, Ui.Btn(Loc.T("set.startup.fix"), (_, _) => RepairStartup(s))),
                 Ui.Check(Loc.T("set.tray"), s.Settings.CloseToTray, v => s.SaveSettings(x => x with { CloseToTray = v }), Loc.T("set.tray.desc")))),
-            padCard, extrasCard,
+            Ui.Mark(padCard, "set.pad"), Ui.Mark(extrasCard, "set.extras"),
             perfCard,
             Ui.Card(Ui.Stack(Ui.H2("set.about"), about, new Border { Height = 8 }, Ui.Row(licenses))));
         Children.Add(Ui.Scroll(page)); RefreshStartupStatus();
+    }
+
+    /// <summary>Text size and colours, with the zones of the stick graph as an example of the colours in use.</summary>
+    static Border DisplayCard(Session s, DisplayActions display)
+    {
+        var size = new ChipSelector([.. TextSizes.All.Select(p => p + " %")], TextSizes.All.Length); size.Select(Array.IndexOf(TextSizes.All, TextSizes.Clamp(s.Settings.Display.TextSize)));
+        size.Picked += i => { s.SaveSettings(x => x with { Display = x.Display with { TextSize = TextSizes.All[i] } }); display.TextSizeChanged(); };
+        var ids = Palettes.All.Select(p => p.Id).ToList(); var colors = new ChipSelector([.. ids.Select(p => Loc.T("set.colors." + p))], ids.Count); colors.Select(ids.IndexOf(Palettes.Parse(s.Settings.Display.Palette).Id));
+        colors.Picked += i => { s.SaveSettings(x => x with { Display = x.Display with { Palette = ids[i] } }); display.PaletteChanged(); };
+        var zones = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+        foreach (var (color, key) in new[] { (Zones.Dead, "tune.zone.dead"), (Zones.Anti, "tune.zone.anti"), (Zones.Axis, "tune.zone.axis"), (Zones.Max, "tune.zone.max") }) zones.Children.Add(Ui.Row(Zones.Swatch(color), Ui.Label(Loc.T(key) + "    ", 11, false, Ui.Muted)));
+        var parts = Ui.Stack(Ui.Label(Loc.T("set.colors"), 13, true, Ui.Muted), colors, Ui.Label(Loc.T("set.colors.hint"), 12, false, Ui.Muted), zones);
+        if (Ui.HighContrast) parts.Children.Add(Ui.Label(Loc.T("set.colors.contrast"), 12, false, Ui.Warn));
+        return Ui.Card(Ui.Stack(Ui.H2("set.display"), Ui.Mark(Ui.Stack(Ui.Label(Loc.T("set.text"), 13, true, Ui.Muted), size, Ui.Label(Loc.T("set.text.hint"), 12, false, Ui.Muted)), "set.text"), new Border { Height = 12 }, Ui.Mark(parts, "set.colors")));
     }
 
     readonly Border perfCard; readonly CheckBox advCheck;

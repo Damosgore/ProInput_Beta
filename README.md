@@ -14,6 +14,8 @@
 - **Fréquences** de lecture jusqu'à 8000 Hz, sortie automatique ou fixe, test de la fréquence réelle de la manette, mesure de latence. / Read rate up to 8000 Hz, automatic or fixed output, real pad rate test, latency measurement.
 - **Manette virtuelle** Xbox 360 (par défaut), DualShock 4 ou DualSense (expérimental), pavé tactile, palettes de la DualSense Edge réassignables. / Virtual Xbox 360 (default), DualShock 4 or DualSense (experimental), touchpad, remappable DualSense Edge paddles.
 - **Masquage** automatique de la vraie manette avec HidHide, vérification de ce que voient les jeux, outil de récupération *ProInput Recovery*. / Automatic hiding with HidHide, check of what games see, *ProInput Recovery* tool.
+- **Prise en main** : visite guidée de chaque onglet, taille du texte réglable, palettes pour daltoniens. / Getting started: guided tour of each tab, adjustable text size, colour-blind palettes.
+- **Mises à jour** depuis ProInput : annonce des nouvelles versions, téléchargement vérifié (SHA-256) et installation en un clic. / Updates from within ProInput: new versions announced, verified download (SHA-256) and one-click installation.
 - Profils et préréglages, mode simple ou avancé, interface en français et en anglais, rapport de diagnostic anonymisé. / Profiles and presets, simple or advanced mode, French and English UI, anonymised diagnostic report.
 
 ## Configuration requise / Requirements
@@ -54,6 +56,7 @@ Chaque envoi sur GitHub est compilé et testé sur Windows (`.github/workflows/b
 ## Bon à savoir / Good to know
 
 - Les mesures de latence de ProInput sont son coût interne, pas la latence de bout en bout. / ProInput's latency figures are its internal cost, not end-to-end latency.
+- ProInput ne se connecte à Internet que pour ses mises à jour : il demande à GitHub la liste des versions au démarrage puis toutes les 12 heures, sans envoyer de donnée personnelle ni de réglage. Désactivable dans Paramètres. / ProInput only goes online for its updates: it asks GitHub for the list of versions at start and every 12 hours, without sending personal data or settings. Can be turned off in Settings.
 - HIDUSBF (overclocking USB) n'est pas fourni : ProInput lance seulement la copie téléchargée par l'utilisateur. / HIDUSBF is not included.
 
 ## Compétition et anti-triche / Competition and anti-cheat

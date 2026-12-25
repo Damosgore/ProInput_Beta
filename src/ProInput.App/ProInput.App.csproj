@@ -14,7 +14,7 @@
     <AssemblyName>ProInput</AssemblyName>
     <RootNamespace>ProInput</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.13.5</Version>
+    <Version>0.14.0</Version>
     <Product>ProInput</Product>
     <ApplicationIcon>Assets\ProInput.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);WPF0001;CA1416;NU1701</NoWarn>
@@ -24,6 +24,11 @@
     <TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
+  <!-- dotnet publish -p:UiCheck=true: a separate copy that opens every page and checks the guided tour (tests/ProInput.UiCheck); never shipped -->
+  <ItemGroup Condition="'$(UiCheck)' == 'true'">
+    <Compile Include="..\..\tests\ProInput.UiCheck\*.cs" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(UiCheck)' == 'true'"><DefineConstants>$(DefineConstants);UICHECK</DefineConstants></PropertyGroup>
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />

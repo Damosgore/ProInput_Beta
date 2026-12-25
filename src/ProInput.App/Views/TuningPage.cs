@@ -36,18 +36,16 @@ internal sealed class StickEditor : StackPanel
         gainX = new(Loc.T("tune.gainx"), .1, 4, 1, pct, .05);
         gainY = new(Loc.T("tune.gainy"), .1, 4, 1, pct, .05);
 
-        body.Children.Add(Ui.Label(Loc.T("tune.resolution"), 13, false, Ui.Muted)); body.Children.Add(bitsChips);
-        body.Children.Add(Ui.Label(Loc.T("tune.bits.hint"), 11, false, Ui.Muted));
-        body.Children.Add(Ui.Label(Loc.T("tune.shapeset"), 13, false, Ui.Muted)); body.Children.Add(presetChips);
-        body.Children.Add(Ui.Label(Loc.T("tune.shapeset.hint"), 11, false, Ui.Muted));
-        body.Children.Add(dead); body.Children.Add(anti); body.Children.Add(outerDead);
+        body.Children.Add(Ui.Mark(Ui.Stack(Ui.Label(Loc.T("tune.resolution"), 13, false, Ui.Muted), bitsChips, Ui.Label(Loc.T("tune.bits.hint"), 11, false, Ui.Muted)), "tune.bits"));
+        body.Children.Add(Ui.Mark(Ui.Stack(Ui.Label(Loc.T("tune.shapeset"), 13, false, Ui.Muted), presetChips, Ui.Label(Loc.T("tune.shapeset.hint"), 11, false, Ui.Muted)), "tune.shapes"));
+        body.Children.Add(Ui.Mark(dead, "tune.dead")); body.Children.Add(Ui.Mark(anti, "tune.anti")); body.Children.Add(Ui.Mark(outerDead, "tune.outer"));
         var adv = new Expander { Header = Loc.T("tune.advshape"), Margin = new Thickness(0, 0, 0, 8) };
         adv.Content = Ui.Stack(Ui.Label(Loc.T("tune.shape"), 13, true, Ui.Text), Ui.Label(Loc.T("tune.shape.hint"), 11, false, Ui.Muted), innerChips, new Border { Height = 6 },
             Ui.Label(Loc.T("tune.gate"), 13, true, Ui.Text), Ui.Label(Loc.T("tune.gate.hint"), 11, false, Ui.Muted), outerChips, nativeNote);
         body.Children.Add(adv);
         body.Children.Add(new Border { Height = 4 });
-        body.Children.Add(curveEd);
-        body.Children.Add(gainX); body.Children.Add(gainY);
+        body.Children.Add(Ui.Mark(curveEd, "tune.curve"));
+        body.Children.Add(Ui.Mark(Ui.Stack(gainX, gainY), "tune.gains"));
         advancedOnly.AddRange([outerDead, curveEd, gainX, gainY, bypass]);
 
         var legend = new WrapPanel { Margin = new Thickness(0, 2, 0, 4), HorizontalAlignment = HorizontalAlignment.Center };
@@ -56,7 +54,7 @@ internal sealed class StickEditor : StackPanel
         Item(Zones.Swatch(Zones.Dead), Loc.T("tune.zone.dead")); Item(Zones.Swatch(Zones.Anti), Loc.T("tune.zone.anti")); Item(Zones.Swatch(Zones.Axis), Loc.T("tune.zone.axis")); Item(Zones.Swatch(Zones.Max), Loc.T("tune.zone.max"));
 
         System.Windows.Automation.AutomationProperties.SetName(View, Loc.T(titleKey) + " – " + Loc.T("a11y.stickview"));
-        Children.Add(Ui.Card(Ui.Stack(Ui.Label(Loc.T(titleKey), 16, true), View, legend,
+        Children.Add(Ui.Card(Ui.Stack(Ui.Label(Loc.T(titleKey), 16, true), Ui.Mark(Ui.Stack(Ui.Mark(View, "tune.view"), legend), "tune.graph"),
             Ui.Label(Loc.T("tune.zone.hint"), 11, false, Ui.Muted), bypass, body)));
 
         bitsChips.Picked += i => { bits = ChipBits[i]; Raise(); };
@@ -180,8 +178,8 @@ internal sealed class TuningPage : Grid
         trig.ColumnDefinitions.Add(new ColumnDefinition()); trig.ColumnDefinitions.Add(new ColumnDefinition());
         SetColumn(rt, 1); trig.Children.Add(lt); trig.Children.Add(rt);
 
-        var page = Ui.Stack(Ui.Title("tune.title"), new Border { Height = 6 }, advanced, new Border { Height = 6 }, link, Ui.Label(Loc.T("tune.link.hint"), 11, false, Ui.Muted), new Border { Height = 8 }, sticks,
-            Ui.Card(Ui.Stack(Ui.H2("tune.triggers"), linkTriggers, trig)), rates);
+        var page = Ui.Stack(Ui.Title("tune.title"), new Border { Height = 6 }, Ui.Mark(advanced, "tune.advanced"), new Border { Height = 6 }, Ui.Mark(Ui.Stack(link, Ui.Label(Loc.T("tune.link.hint"), 11, false, Ui.Muted)), "tune.link"), new Border { Height = 8 }, sticks,
+            Ui.Mark(Ui.Card(Ui.Stack(Ui.H2("tune.triggers"), linkTriggers, trig)), "tune.triggers"), rates);
         Children.Add(Ui.Scroll(page));
 
         left.Changed += () => { if (link.IsChecked == true) { loading = true; right.Set(left.Value with { X = right.Value.X, Y = right.Value.Y, Asym = right.Value.Asym }); loading = false; } Push(); };

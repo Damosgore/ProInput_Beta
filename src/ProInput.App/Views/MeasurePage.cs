@@ -23,12 +23,12 @@ internal sealed class MeasurePage : Grid
         latText.FontFamily = new System.Windows.Media.FontFamily("Consolas");
         foreach (var t in new[] { calc, submit, loop }) t.FontFamily = new System.Windows.Media.FontFamily("Consolas");
         var page = Ui.Stack(Ui.Title("meas.title"), Ui.Sub(Loc.T("meas.intro")), new Border { Height = 10 }, need,
-            Ui.Card(Ui.Stack(Ui.H2("lat.title"), Ui.Label(Loc.T("lat.desc"), 12, false, Ui.Muted), new Border { Height = 8 }, Ui.Row(latBtn), latStatus, latText)),
+            Ui.Mark(Ui.Card(Ui.Stack(Ui.H2("lat.title"), Ui.Label(Loc.T("lat.desc"), 12, false, Ui.Muted), new Border { Height = 8 }, Ui.Row(Ui.Mark(latBtn, "meas.start")), latStatus, latText)), "meas.result"),
             Ui.Card(rates),
             Ui.Card(Ui.Stack(Ui.Label(Loc.T("meas.calc"), 13, true, Ui.Muted), calc, new Border { Height = 8 },
                 Ui.Label(Loc.T("meas.submit"), 13, true, Ui.Muted), submit, new Border { Height = 8 },
                 Ui.Label(Loc.T("meas.loop"), 13, true, Ui.Muted), loop)),
-            Ui.Row(reset, export), status);
+            Ui.Row(reset, Ui.Mark(export, "meas.export")), status);
         Children.Add(Ui.Scroll(page));
     }
 

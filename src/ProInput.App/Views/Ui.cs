@@ -8,12 +8,42 @@ internal static class Ui
 {
     public static SolidColorBrush B(string hex) { var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!; b.Freeze(); return b; }
     /// <summary>Windows high-contrast mode: the system colours replace the theme so text and borders always have the contrast the user asked for.</summary>
-    static readonly bool HighContrast = SystemParameters.HighContrast;
+    public static readonly bool HighContrast = SystemParameters.HighContrast;
     static Brush Pick(string hex, Brush system) => HighContrast ? system : B(hex);
     public static readonly Brush Bg = Pick("#010104", SystemColors.WindowBrush), Panel = Pick("#050A1B", SystemColors.WindowBrush), Panel2 = Pick("#111B30", SystemColors.ControlBrush),
         Line = Pick("#25314C", SystemColors.WindowTextBrush), Text = Pick("#E9ECF2", SystemColors.WindowTextBrush), Muted = Pick("#A3ADC2", SystemColors.GrayTextBrush),
-        Accent = Pick("#04DECC", SystemColors.HighlightBrush), AccentDark = Pick("#003631", SystemColors.ControlBrush),
-        Ok = Pick("#10E878", SystemColors.WindowTextBrush), Warn = Pick("#FEC53C", SystemColors.WindowTextBrush), Err = Pick("#FD7676", SystemColors.WindowTextBrush), Raw = Pick("#A3ADC2", SystemColors.GrayTextBrush);
+        Accent = Pick("#04DECC", SystemColors.HighlightBrush), AccentDark = Pick("#003631", SystemColors.ControlBrush), Raw = Pick("#A3ADC2", SystemColors.GrayTextBrush);
+    /// <summary>State colours: they follow the palette chosen in the settings.</summary>
+    public static Brush Ok { get; private set; } = Brushes.White;
+    public static Brush Warn { get; private set; } = Brushes.White;
+    public static Brush Err { get; private set; } = Brushes.White;
+    /// <summary>The palette in use.</summary>
+    public static Palette Colors { get; private set; } = Palettes.All[0];
+    static Ui() => UsePalette(Palettes.All[0]);
+
+    /// <summary>Takes effect on what is built afterwards: the caller rebuilds the pages, as for a language change.</summary>
+    public static void UsePalette(Palette p)
+    {
+        Colors = p; Ok = Pick(p.Ok, SystemColors.WindowTextBrush); Warn = Pick(p.Warn, SystemColors.WindowTextBrush); Err = Pick(p.Err, SystemColors.WindowTextBrush);
+        Zones.Use(p);
+    }
+
+    // ---- text size: one zoom shared by the content of every window, so a change shows at once everywhere ----
+    static readonly ScaleTransform zoom = new(1, 1);
+    public static double Zoom => zoom.ScaleX;
+    public static Transform ZoomTransform => zoom;
+    public static void UseTextSize(int percent) { double z = TextSizes.Clamp(percent) / 100.0; if (zoom.ScaleX != z) { zoom.ScaleX = zoom.ScaleY = z; } }
+
+    /// <summary>Puts the content in the window at the chosen text size. The sizes are those of the usual text size: the window grows with the text, never beyond the screen.</summary>
+    public static void Fill(Window w, FrameworkElement content, double width, double height, double minWidth, double minHeight)
+    {
+        content.LayoutTransform = zoom; w.Content = content; var screen = SystemParameters.WorkArea; double z = Math.Max(1, Zoom);
+        w.MinWidth = Math.Min(minWidth * z, screen.Width); w.MinHeight = Math.Min(minHeight * z, screen.Height);
+        w.Width = Math.Min(width * z, screen.Width); w.Height = Math.Min(height * z, screen.Height);
+    }
+
+    /// <summary>Names an element for the guided tour (see Tours).</summary>
+    public static T Mark<T>(T element, string name) where T : UIElement { element.Uid = name; return element; }
 
     /// <summary>The accent as a transparent fill.</summary>
     public static SolidColorBrush AccentTint(byte alpha) { var c = ((SolidColorBrush)Accent).Color; var b = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B)); b.Freeze(); return b; }
@@ -74,9 +104,10 @@ internal static class Ui
         return s;
     }
 
-    public static StackPanel Row(params UIElement[] children)
+    /// <summary>Elements side by side; what does not fit in the width goes to the next line.</summary>
+    public static FlowRow Row(params UIElement[] children)
     {
-        var s = new StackPanel { Orientation = Orientation.Horizontal };
+        var s = new FlowRow();
         foreach (var c in children) s.Children.Add(c);
         return s;
     }
@@ -112,12 +143,51 @@ internal static class Ui
         var ok = Btn(Loc.T(okKey), (_, _) => { if (!string.IsNullOrWhiteSpace(box.Text)) w.DialogResult = true; else box.Focus(); }, true); ok.IsDefault = true;
         var cancel = Btn(Loc.T("wiz.cancel"), (_, _) => w.DialogResult = false); cancel.IsCancel = true;
         var row = Row(ok, cancel); row.HorizontalAlignment = HorizontalAlignment.Right;
-        var content = Stack(Label(text, 13), box, row); content.Margin = new Thickness(16); w.Content = content;
+        var content = Stack(Label(text, 13), box, row); content.Margin = new Thickness(16); content.LayoutTransform = zoom; w.Content = content; w.Width = Math.Min(440 * Math.Max(1, Zoom), SystemParameters.WorkArea.Width);
         w.Loaded += (_, _) => { box.Focus(); box.SelectAll(); };
         return w.ShowDialog() == true ? box.Text.Trim() : null;
     }
 
     public static bool Confirm(string text) => MessageBox.Show(text, Loc.T("msg.warning"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+}
+
+/// <summary>A horizontal row that wraps, with a gap between its lines. Each line is as high as its highest element.</summary>
+internal sealed class FlowRow : Panel
+{
+    const double LineGap = 6;
+
+    // the lines as (first, count, width, height); an element wider than the row has a line of its own
+    List<(int First, int Count, double Width, double Height)> Lines(double width)
+    {
+        var lines = new List<(int, int, double, double)>(); int first = 0; double w = 0, h = 0;
+        for (int i = 0; i < InternalChildren.Count; i++)
+        {
+            var d = InternalChildren[i].DesiredSize;
+            if (w > 0 && w + d.Width > width + .5) { lines.Add((first, i - first, w, h)); first = i; w = h = 0; }
+            w += d.Width; h = Math.Max(h, d.Height);
+        }
+        if (InternalChildren.Count > first) lines.Add((first, InternalChildren.Count - first, w, h));
+        return lines;
+    }
+
+    protected override Size MeasureOverride(Size available)
+    {
+        foreach (UIElement c in InternalChildren) c.Measure(new Size(available.Width, double.PositiveInfinity));
+        var lines = Lines(available.Width); var full = lines.Where(l => l.Height > 0).ToList();
+        return new Size(lines.Count == 0 ? 0 : lines.Max(l => l.Width), full.Sum(l => l.Height) + Math.Max(0, full.Count - 1) * LineGap);
+    }
+
+    protected override Size ArrangeOverride(Size size)
+    {
+        double y = 0;
+        foreach (var (first, count, _, height) in Lines(size.Width))
+        {
+            double x = 0;
+            for (int i = first; i < first + count; i++) { var c = InternalChildren[i]; c.Arrange(new Rect(x, y, c.DesiredSize.Width, height)); x += c.DesiredSize.Width; }
+            if (height > 0) y += height + LineGap;
+        }
+        return size;
+    }
 }
 
 /// <summary>Slider with label and an editable value box. Raises Changed only for user edits (SetSilently does not). The box accepts a decimal comma or point,
@@ -222,16 +292,15 @@ internal sealed class LabeledSlider : Grid
 internal sealed class ChipSelector : Grid
 {
     readonly List<(Border Box, TextBlock Text)> chips = [];
-    int selected = -1;
+    int selected = -1, wanted, shown; double word;      // columns asked for, columns in use, widest word
     public event Action<int>? Picked;
     public int Selected => selected;
 
     public ChipSelector(IReadOnlyList<string> items, int columns)
     {
         Margin = new Thickness(0, 2, 0, 6);
-        columns = Math.Max(1, Math.Min(columns, items.Count));
-        for (int c = 0; c < columns; c++) ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        for (int r = 0; r < (items.Count + columns - 1) / columns; r++) RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        wanted = Math.Max(1, Math.Min(columns, items.Count));
+        foreach (var part in items.SelectMany(i => i.Split(' '))) { var t = new TextBlock { Text = part, FontSize = 13, FontWeight = FontWeights.SemiBold }; t.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); word = Math.Max(word, t.DesiredSize.Width); }
         for (int i = 0; i < items.Count; i++)
         {
             int index = i;
@@ -243,7 +312,7 @@ internal sealed class ChipSelector : Grid
             var box = new Border
             {
                 CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1.5), Padding = new Thickness(6, 8, 6, 8),
-                Margin = new Thickness(0, 0, i % columns == columns - 1 ? 0 : 6, 6), Child = text, Cursor = System.Windows.Input.Cursors.Hand,
+                Child = text, Cursor = System.Windows.Input.Cursors.Hand,
             };
             void Pick() { if (IsEnabled && index != selected) { selected = index; Paint(); Picked?.Invoke(index); } }
             box.Focusable = true; System.Windows.Input.KeyboardNavigation.SetIsTabStop(box, true);
@@ -257,11 +326,27 @@ internal sealed class ChipSelector : Grid
             box.MouseLeftButtonUp += (_, _) => Pick();
             box.MouseEnter += (_, _) => { if (index != selected && IsEnabled) box.BorderBrush = Ui.Muted; };
             box.MouseLeave += (_, _) => Paint();
-            SetColumn(box, i % columns); SetRow(box, i / columns);
             Children.Add(box); chips.Add((box, text));
         }
         IsEnabledChanged += (_, _) => Paint();
-        Paint();
+        Arrange(wanted); Paint();
+    }
+
+    void Arrange(int columns)
+    {
+        if (columns == shown) return;
+        shown = columns; ColumnDefinitions.Clear(); RowDefinitions.Clear();
+        for (int c = 0; c < columns; c++) ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (int r = 0; r < (chips.Count + columns - 1) / columns; r++) RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (int i = 0; i < chips.Count; i++) { SetColumn(chips[i].Box, i % columns); SetRow(chips[i].Box, i / columns); chips[i].Box.Margin = new Thickness(0, 0, i % columns == columns - 1 ? 0 : 6, 6); }
+    }
+
+    /// <summary>Fewer columns when a word would be cut (narrow window, large text).</summary>
+    protected override Size MeasureOverride(Size available)
+    {
+        int c = wanted; const double Around = 12 + 3 + 6 + 1;      // padding, border, gap, rounding
+        if (!double.IsInfinity(available.Width)) while (c > 1 && (available.Width / c < word + Around || chips.Count % c != 0 && c != wanted)) c--;
+        Arrange(c); return base.MeasureOverride(available);
     }
 
     /// <summary>Selects a chip without raising Picked (-1 = none, all greyed).</summary>

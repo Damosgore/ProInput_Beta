@@ -25,8 +25,8 @@ internal sealed class DiagPage : Grid
         var uninstall = Ui.Btn(Loc.T("diag.uninstall"), (_, _) => { if (!Components.LaunchHidMaestroUninstall()) status.Text = Loc.T("comp.nofile"); });
 
         var page = Ui.Stack(Ui.Title("diag.title"), new Border { Height = 10 },
-            Ui.Card(Ui.Stack(Ui.Label(Loc.T("diag.check.desc"), 13, false, Ui.Muted), new Border { Height = 8 }, Ui.Row(check, fix), verdict, detail)),
-            Ui.Card(Ui.Stack(Ui.Row(restore, report), new Border { Height = 4 }, Ui.Row(self, uninstall, recovery), status, new Border { Height = 8 },
+            Ui.Card(Ui.Stack(Ui.Label(Loc.T("diag.check.desc"), 13, false, Ui.Muted), new Border { Height = 8 }, Ui.Row(Ui.Mark(check, "diag.check"), fix), verdict, detail)),
+            Ui.Card(Ui.Stack(Ui.Row(Ui.Mark(restore, "diag.restore"), Ui.Mark(report, "diag.report")), new Border { Height = 4 }, Ui.Row(self, uninstall, Ui.Mark(recovery, "diag.recovery")), status, new Border { Height = 8 },
                 Ui.Check(Loc.T("diag.autoreport"), s.Settings.AutoReport, v => session.SaveSettings(x => x with { AutoReport = v }), Loc.T("diag.autoreport.hint")))),
             Ui.Card(Ui.Stack(Ui.H2("diag.log"), log)));
         Children.Add(Ui.Scroll(page));

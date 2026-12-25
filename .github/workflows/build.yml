@@ -64,6 +64,29 @@ jobs:
           Get-ChildItem dist/ProInput-Setup-*.exe | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() + ' *' + $_.Name } | Set-Content -Encoding ascii dist/SHA256SUMS.txt
           Get-Content dist/SHA256SUMS.txt
 
+      - name: Interface check (every page and bubble of the guided tour, in a separate copy that is not shipped)
+        run: |
+          dotnet publish src/ProInput.App/ProInput.App.csproj -c Release -r win-x64 --self-contained true -p:UiCheck=true -o dist/UiCheck
+          if ($LASTEXITCODE -ne 0) { throw "The checking copy does not compile" }
+          $p = Start-Process dist/UiCheck/ProInput.exe -ArgumentList '--ui-check', "$PWD\dist\ui" -PassThru
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); throw "The interface check did not finish" }
+          if (Test-Path dist/ui/result.txt) { Get-Content dist/ui/result.txt; Get-Content dist/ui/result.txt | Where-Object { $_ -like 'PROBLEM*' } | Select-Object -First 9 | ForEach-Object { "::error::$_" } }
+          if ($p.ExitCode -ne 0) { throw "Interface check: exit code $($p.ExitCode)" }
+
+      - name: Installer check (silent update over a running copy, then ProInput comes back)
+        run: |
+          $setup = (Get-ChildItem dist/ProInput-Setup-*.exe | Select-Object -First 1).FullName; $before = 0
+          foreach ($pass in 'first installation', 'update over the running copy') {
+            $p = Start-Process $setup -ArgumentList '/SILENT', '/SP-', '/NORESTART', '/SUPPRESSMSGBOXES', '/RELAUNCH=1' -PassThru
+            if (-not $p.WaitForExit(240000)) { throw "${pass}: the installer did not finish" }
+            if ($p.ExitCode -ne 0) { throw "${pass}: installer exit code $($p.ExitCode)" }
+            Start-Sleep 8
+            $run = @(Get-Process ProInput -ErrorAction SilentlyContinue)
+            if ($run.Count -ne 1 -or $run[0].Id -eq $before) { throw "${pass}: $($run.Count) copy running, process $($run.Id), before $before" }
+            $before = $run[0].Id; "${pass}: ProInput $($run[0].MainModule.FileVersionInfo.ProductVersion) runs, process $before"
+          }
+          Stop-Process -Name ProInput -Force
+
       - name: Keep the installer (Actions > this run > Artifacts)
         uses: actions/upload-artifact@v6
         with:
@@ -72,6 +95,14 @@ jobs:
             dist/ProInput-Setup-*.exe
             dist/SHA256SUMS.txt
           retention-days: 30
+
+      - name: Keep the pictures of the interface (Actions > this run > Artifacts)
+        if: always() && hashFiles('dist/ui/result.txt') != ''
+        uses: actions/upload-artifact@v6
+        with:
+          name: Interface-${{ env.APP_VERSION }}-${{ github.run_number }}
+          path: dist/ui
+          retention-days: 14
 
       - name: Release already published?
         id: rel

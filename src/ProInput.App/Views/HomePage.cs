@@ -10,18 +10,18 @@ internal sealed class HomePage : Grid
     readonly TextBlock adminState = Ui.Label("", 13, true), maestroState = Ui.Label("", 13, true), hidhideState = Ui.Label("", 13, true), note = Ui.Label("", 12, false, Ui.Warn);
     readonly Button installHidHide;
     readonly Action<string> toast;
-    readonly Func<Task> toggle; readonly Action<string> navigate; readonly Action openWizard;
+    readonly Func<Task> toggle; readonly Action<string> navigate; readonly Action openWizard, startTour;
     readonly Grid setupView = new(), dashView = new();
-    bool forceSetup;
+    bool forceSetup, touring;
     // dashboard
     readonly TextBlock headline = Ui.Label("", 18, true), srcText = Ui.Label("", 13), engText = Ui.Label("", 13), verText = Ui.Label("", 13), profText = Ui.Label("", 13),
         resText = Ui.Label("", 13), rateText = Ui.Label("", 13), shapeText = Ui.Label("", 13), hhText = Ui.Label("", 13), noteText = Ui.Label("", 12, false, Ui.Warn);
     Button mainBtn = null!, diagBtn = null!;
     readonly ComboBox calBox = Ui.Combo(); int seenCal = -1; bool fillingCal;
 
-    public HomePage(Session s, Action<string> showToast, Func<Task> toggleAction, Action<string> navigateTo, Action openAssistant)
+    public HomePage(Session s, Action<string> showToast, Func<Task> toggleAction, Action<string> navigateTo, Action openAssistant, Action guidedTour)
     {
-        session = s; toast = showToast; toggle = toggleAction; navigate = navigateTo; openWizard = openAssistant;
+        session = s; toast = showToast; toggle = toggleAction; navigate = navigateTo; openWizard = openAssistant; startTour = guidedTour;
         installHidHide = Ui.Btn(Loc.T("comp.install"), async (_, _) => await InstallHidHide());
 
         Grid Item(string titleKey, TextBlock state, Button? action)
@@ -42,13 +42,18 @@ internal sealed class HomePage : Grid
             Ui.Label(Loc.T("comp.driver_note"), 12, false, Ui.Muted)));
 
         var page = Ui.Stack(Ui.Title("home.title"), Ui.Sub(Loc.T("home.sub")), new Border { Height = 14 },
-            Ui.Row(Ui.Btn(Loc.T("wiz.open"), (_, _) => openWizard(), true), Ui.Btn(Loc.T("home.hidesetup"), (_, _) => { forceSetup = false; Refresh(); })), new Border { Height = 8 }, comps,
+            Ui.Row(Ui.Btn(Loc.T("wiz.open"), (_, _) => openWizard(), true), Ui.Btn(Loc.T("home.hidesetup"), (_, _) => { forceSetup = false; Refresh(); }), TourButton()), new Border { Height = 8 }, comps,
             Step("home.step2", "home.step2.desc"), Step("home.step3", "home.step3.desc"));
         setupView.Children.Add(Ui.Scroll(page));
         BuildDashboard();
         Children.Add(setupView); Children.Add(dashView);
         Refresh();
     }
+
+    Button TourButton() { var b = Ui.Btn(Loc.T("tour.start"), (_, _) => startTour()); b.ToolTip = Loc.T("tour.start.hint"); return b; }
+
+    /// <summary>The tour explains the dashboard: it is shown while the tour lasts, even before everything is installed.</summary>
+    public void Touring(bool on) { if (touring == on) return; touring = on; Refresh(); if (on) Tick(session.Bridge.Snapshot); }
 
     void BuildDashboard()
     {
@@ -60,17 +65,17 @@ internal sealed class HomePage : Grid
             var c = Ui.Card(Ui.Stack([Ui.Label(Loc.T(titleKey), 13, true, Ui.Accent), .. body]), 14); c.Width = 330; c.Margin = new Thickness(0, 0, 12, 12);
             System.Windows.Automation.AutomationProperties.SetName(c, Loc.T(titleKey)); return c;
         }
-        cards.Children.Add(Card("dash.source", srcText)); cards.Children.Add(Card("dash.engine", engText, verText));
+        cards.Children.Add(Ui.Mark(Card("dash.source", srcText), "dash.source")); cards.Children.Add(Ui.Mark(Card("dash.engine", engText, verText), "dash.engine"));
         calBox.MinWidth = 190; calBox.Margin = new Thickness(0, 4, 8, 4); System.Windows.Automation.AutomationProperties.SetName(calBox, Loc.T("cal.choose.home"));
         calBox.SelectionChanged += (_, _) =>
         {
             if (fillingCal || calBox.SelectedIndex < 0) return;
             if (session.ChooseCalibration(calBox.SelectedIndex == 0 ? null : (string)calBox.Items[calBox.SelectedIndex]) is { } err) Ui.Error(Loc.T("cal.saveerror", err));
         };
-        cards.Children.Add(Card("cal.choose.home", Ui.Row(calBox, Ui.Btn(Loc.T("cal.open"), (_, _) => navigate("calibration")))));
-        cards.Children.Add(Card("dash.profile", profText, resText)); cards.Children.Add(Card("dash.rates", rateText, shapeText));
+        cards.Children.Add(Ui.Mark(Card("cal.choose.home", Ui.Row(calBox, Ui.Btn(Loc.T("cal.open"), (_, _) => navigate("calibration")))), "dash.calibration"));
+        cards.Children.Add(Ui.Mark(Card("dash.profile", profText, resText), "dash.profile")); cards.Children.Add(Card("dash.rates", rateText, shapeText));
         cards.Children.Add(Card("dash.hidhide", hhText));
-        var top = Ui.Stack(Ui.Title("dash.title"), new Border { Height = 8 }, headline, noteText, new Border { Height = 8 }, Ui.Row(mainBtn, diagBtn, Ui.Btn(Loc.T("home.showsetup"), (_, _) => { forceSetup = true; Refresh(); }), Ui.Btn(Loc.T("wiz.open"), (_, _) => openWizard())), new Border { Height = 12 }, cards);
+        var top = Ui.Stack(Ui.Title("dash.title"), new Border { Height = 8 }, headline, noteText, new Border { Height = 8 }, Ui.Row(Ui.Mark(mainBtn, "dash.main"), diagBtn, Ui.Btn(Loc.T("home.showsetup"), (_, _) => { forceSetup = true; Refresh(); }), Ui.Btn(Loc.T("wiz.open"), (_, _) => openWizard()), Ui.Mark(TourButton(), "dash.tour")), new Border { Height = 12 }, cards);
         dashView.Children.Add(Ui.Scroll(top));
         System.Windows.Automation.AutomationProperties.SetLiveSetting(headline, System.Windows.Automation.AutomationLiveSetting.Polite);
     }
@@ -144,7 +149,7 @@ internal sealed class HomePage : Grid
     {
         bool admin = Admin.IsElevated();
         bool ready = admin && Components.IsHidMaestroDriverInstalled() && session.Settings.AcceptedDriverNotice;
-        bool dash = ready && !forceSetup;
+        bool dash = touring || ready && !forceSetup;
         setupView.Visibility = dash ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
         dashView.Visibility = dash ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
         adminState.Text = admin ? "✔ " + Loc.T("comp.ok") : "✖ " + Loc.T("state.needadmin"); adminState.Foreground = admin ? Ui.Ok : Ui.Err;

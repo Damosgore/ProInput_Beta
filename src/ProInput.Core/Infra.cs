@@ -7,7 +7,7 @@ public static class AppPaths
     public const string DataFolderName = "RLInputLab";
     /// <summary>Single-instance mutex. Same name as in earlier versions so an old and a new copy can never run together during an update.</summary>
     public const string SingleInstanceName = "RLInputLab.SingleInstance";
-    public const string Version = "0.13.5";
+    public const string Version = "0.14.0";
     public static string Root { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataFolderName);
     public static string Profiles => Path.Combine(Root, "profiles");
     public static string Logs => Path.Combine(Root, "logs");
@@ -135,6 +135,27 @@ public sealed record DiagnosticsSettings
     public bool AutoReport { get; init; } = false;
 }
 
+/// <summary>How the interface looks, and which guided tours were shown.</summary>
+public sealed record DisplaySettings
+{
+    /// <summary>Percent, one of TextSizes.</summary>
+    public int TextSize { get; init; } = 100;
+    /// <summary>One of Palettes.</summary>
+    public string Palette { get; init; } = "standard";
+    /// <summary>Pages whose tour was shown, separated by commas (see Tours).</summary>
+    public string ToursSeen { get; init; } = "";
+}
+
+public sealed record UpdateSettings
+{
+    /// <summary>Ask GitHub now and then whether a new version was published.</summary>
+    public bool Check { get; init; } = true;
+    /// <summary>Last version announced near the clock, so it is said once only.</summary>
+    public string Announced { get; init; } = "";
+    /// <summary>Version that ran last time: a difference means the program has just been updated.</summary>
+    public string LastRun { get; init; } = "";
+}
+
 /// <summary>Application settings, saved by theme since version 6 (General, Pad, Hiding, Virtual, Performance, Diagnostics). The flat properties below
 /// (marked LegacyFlat) are shortcuts to the group fields: code can keep writing <c>s with { HideSource = false }</c>, and files from version 5 or older,
 /// which were flat, load through them.</summary>
@@ -147,6 +168,8 @@ public sealed record AppSettings
     public VirtualPadSettings Virtual { get; init; } = new();
     public PerformanceSettings Performance { get; init; } = new();
     public DiagnosticsSettings Diagnostics { get; init; } = new();
+    public DisplaySettings Display { get; init; } = new();
+    public UpdateSettings Updates { get; init; } = new();
 
     // ---- flat shortcuts (never written to the file) ----
     [LegacyFlat] public string Language { get => General.Language; init => General = General with { Language = value }; }

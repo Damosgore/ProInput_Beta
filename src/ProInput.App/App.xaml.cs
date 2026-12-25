@@ -23,6 +23,9 @@ public partial class App : Application
             var th = new Thread(() => { try { LatencyObserver.Run(e.Args); } catch { } finally { Environment.Exit(0); } }) { IsBackground = true, Priority = ThreadPriority.Highest, Name = "ProInput latency observer" };
             th.Start(); return;
         }
+#if UICHECK
+        if (e.Args.Length == 2 && e.Args[0] == "--ui-check") { UiCheck.Run(e.Args[1]); return; }      // only in the copy built by the tests
+#endif
         background = e.Args.Any(a => string.Equals(a, "--background", StringComparison.OrdinalIgnoreCase));
         AppPaths.EnsureAll(); Log.Init(AppPaths.Logs);
         DispatcherUnhandledException += (_, a) => { Log.Error("Unhandled UI exception", a.Exception); a.Handled = true; Ui.Error(a.Exception.Message + "\n\n" + Loc.T("diag.log") + ": " + AppPaths.Logs); };
@@ -33,6 +36,7 @@ public partial class App : Application
 
         var settings = AppSettings.Load();
         Loc.Instance.Language = settings.Language == "" ? Loc.DetectSystemLanguage() : settings.Language;
+        Ui.UsePalette(Palettes.Parse(settings.Display.Palette)); Ui.UseTextSize(settings.Display.TextSize);
 
         if (e.Args.Any(a => string.Equals(a, "--recovery", StringComparison.OrdinalIgnoreCase)))
         {   // ProInput Recovery: its own small window, no input engine, no session

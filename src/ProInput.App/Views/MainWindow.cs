@@ -19,15 +19,17 @@ internal sealed class MainWindow : Window
     Device[] lastDevices = [];
     int tickCount; bool updatingCombo, closing, quitting, manualStop, autoBusy;
     int autoFails; Tray? tray;
+    readonly Updater updater; readonly DispatcherTimer updateTimer = new() { Interval = TimeSpan.FromSeconds(8) };
+    Grid shell = null!; TourOverlay? tour; bool started, assistantOpen;
+    bool cleaned;
     public bool Quitting => quitting;
 
     public MainWindow(Session s)
     {
-        session = s;
-        Width = 1020; Height = 760; MinWidth = 720; MinHeight = 520;
+        session = s; updater = new Updater(() => Loc.Instance.Language); updater.Changed += OnUpdater;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Ui.Bg; Foreground = Ui.Text;
-        BuildShell();
+        BuildShell(); ApplyTextSize();
         session.Changed += () => Dispatcher.BeginInvoke(RefreshHeader);
         session.ProfileRejected += _ => Dispatcher.BeginInvoke(() => Toast("▲ " + Loc.T("tune.rejected")));
         session.SaveFailed += err => Dispatcher.BeginInvoke(() => Toast(err == null ? "" : "▲ " + Loc.T("dash.saveerror", err)));
@@ -42,18 +44,95 @@ internal sealed class MainWindow : Window
     {
         await session.Bridge.Scan(); SyncDevices(true);
         if (session.RecoveryNotice is { } notice) { if (IsVisible) Ui.Error(notice); else tray?.Balloon(notice); }
-        if (IsVisible && !session.Settings.FirstRunDone && session.Settings.LastPad == null && !session.Settings.AcceptedDriverNotice) _ = Dispatcher.BeginInvoke(OpenWizard);   // new user: offer the guided setup once
+        if (IsVisible && !session.Settings.FirstRunDone && session.Settings.LastPad == null && !session.Settings.AcceptedDriverNotice) { assistantOpen = true; _ = Dispatcher.BeginInvoke(OpenWizard); }   // new user: offer the guided setup once
         await TryAutoActivateAsync();
+        started = true; OfferTour();
+        AfterUpdate(); updateTimer.Tick += async (_, _) => { updateTimer.Interval = TimeSpan.FromMinutes(30); if (session.Settings.Updates.Check && updater.Due) await updater.CheckAsync(true); }; updateTimer.Start();
+    }
+
+    // ---- updates ----
+
+    /// <summary>First start of a new version: says so. The installer is removed a little later, once it has finished.</summary>
+    async void AfterUpdate()
+    {
+        SayUpdated(); await Task.Delay(TimeSpan.FromSeconds(30));
+        if (!updater.Working) await Task.Run(Updater.Clean);
+    }
+
+    void SayUpdated()
+    {
+        string last = session.Settings.Updates.LastRun; if (last == AppPaths.Version) return;
+        session.SaveSettings(x => x with { Updates = x.Updates with { LastRun = AppPaths.Version } });
+        if (last != "" && UpdateFeed.Number(AppPaths.Version) > UpdateFeed.Number(last)) Toast(Loc.T("upd.done", AppPaths.Version));
+    }
+
+    /// <summary>A new version while the window is hidden near the clock: said there, once per version.</summary>
+    void OnUpdater()
+    {
+        if (updater.Step != UpdateStep.Available || updater.Info is not { } i || IsVisible || session.Settings.Updates.Announced == i.Version) return;
+        session.SaveSettings(x => x with { Updates = x.Updates with { Announced = i.Version } }); tray?.Balloon(Loc.T("upd.balloon", i.Version));
+    }
+
+    async void InstallUpdate()
+    {
+        if (updater.Info is not { } i || updater.Working) return;
+        if (session.Busy) { Toast(Loc.T("upd.busy")); return; }
+        if (!Ui.Confirm(Loc.T("upd.confirm", i.Version))) return;
+        if (await updater.InstallAsync()) RequestQuit();      // the installer waits for this program to give the controller back and leave
+    }
+
+    // ---- guided tour ----
+    internal TourOverlay? Tour => tour;
+
+    /// <summary>The tour of the current page, the first time it is opened. Never over the assistant, nor while the window is hidden.</summary>
+    void OfferTour()
+    {
+        if (!started || assistantOpen || closing || tour != null || !IsVisible || WindowState == WindowState.Minimized || !Tours.All.ContainsKey(current) || Tours.Seen(session.Settings.Display.ToursSeen, current)) return;
+        StartTour();
+    }
+
+    internal void StartTour()
+    {
+        CloseTour(); string page = current; Touring(page, true); if (tourMessage) Toast("");
+        tour = new TourOverlay(shell, page, finished =>
+        {
+            CloseTour(); session.SaveSettings(x => x with { Display = x.Display with { ToursSeen = Tours.Add(x.Display.ToursSeen, page) } });
+            if (!finished) Toast(Loc.T("tour.skipped")); else if (!Tours.AllSeen(session.Settings.Display.ToursSeen)) Toast(Loc.T("tour.more")); else return;
+            tourMessage = true;
+        });
+        shell.Children.Add(tour);
+    }
+
+    void CloseTour()
+    {
+        if (tour is not { } t) return;
+        tour = null; shell.Children.Remove(t);
+        foreach (var k in cache.Keys) Touring(k, false);
+    }
+
+    /// <summary>Some of what the tour explains is not always on screen: shown while it lasts.</summary>
+    void Touring(string page, bool on)
+    {
+        if (!cache.TryGetValue(page, out var p)) return;
+        if (p is HomePage h) h.Touring(on); else if (p is CalibrationPage c) c.Touring(on);
+    }
+
+    /// <summary>"Guided tour" on the home page: every page explains itself again the next time it is opened, starting with this one.</summary>
+    void RestartTours()
+    {
+        session.SaveSettings(x => x with { Display = x.Display with { ToursSeen = "" } }); Toast("");
+        if (current != "home") Navigate("home"); StartTour();
     }
 
     /// <summary>First-launch assistant (also reachable from the home page). Cancelling is always possible and it can be run again at any time.</summary>
     void OpenWizard()
     {
-        if (session.Busy) return;
+        assistantOpen = false; if (session.Busy) return;
         session.SaveSettings(x => x with { FirstRunDone = true });
-        new WizardWindow(session) { Owner = this }.ShowDialog();
+        assistantOpen = true; try { new WizardWindow(session) { Owner = this }.ShowDialog(); } finally { assistantOpen = false; }
         _ = RescanAsync(); RefreshHeader();
         if (cache.TryGetValue("home", out var h)) ((HomePage)h).Refresh();
+        OfferTour();
     }
 
     public void ShowFromTray()
@@ -61,9 +140,10 @@ internal sealed class MainWindow : Window
         if (!IsVisible) Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate(); Topmost = true; Topmost = false; Focus();
+        _ = Dispatcher.BeginInvoke(OfferTour, DispatcherPriority.Background);
     }
 
-    public void RequestQuit() { quitting = true; Close(); }
+    public void RequestQuit() { quitting = true; if (!closing) Close(); }      // asked twice during an update (here, then by the installer): the cleanup under way goes on
 
     bool hidHideMissingShown, allowedAppsShown;
 
@@ -136,7 +216,10 @@ internal sealed class MainWindow : Window
 
     void BuildShell()
     {
-        Title = Loc.T("app.title") + " " + AppPaths.Version;
+        Title = Loc.T("app.title") + " " + AppPaths.Version; tour = null; toastText.Foreground = Ui.Warn; if (tourMessage) Toast("");
+        stateText.TextTrimming = profileText.TextTrimming = TextTrimming.CharacterEllipsis;
+        content.Child = null;      // these outlive the rebuild: taken out of the old window content first
+        foreach (var kept in new FrameworkElement[] { padCombo, stateText, profileText, toastText, nav, content }) Detach(kept);
         var root = new DockPanel();
 
         System.Windows.Automation.AutomationProperties.SetName(padCombo, Loc.T("pad.select"));
@@ -157,6 +240,8 @@ internal sealed class MainWindow : Window
         var hb = new Border { Background = Ui.Panel, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = header };
         DockPanel.SetDock(hb, Dock.Top); root.Children.Add(hb);
 
+        var banner = new UpdateBanner(updater, InstallUpdate); DockPanel.SetDock(banner, Dock.Top); root.Children.Add(banner);
+
         // toast bar
         toastText.Margin = new Thickness(20, 4, 20, 4);
         System.Windows.Automation.AutomationProperties.SetLiveSetting(toastText, System.Windows.Automation.AutomationLiveSetting.Polite);   // important messages are announced; the 30 Hz view never is
@@ -170,18 +255,19 @@ internal sealed class MainWindow : Window
             b.Click += (_, _) => Navigate(key);
             nav.Children.Add(b); pages.Add((key, make, b));
         }
-        Add("home", "⌂", () => new HomePage(session, Toast, ToggleAsync, Navigate, OpenWizard));
+        Add("home", "⌂", () => new HomePage(session, Toast, ToggleAsync, Navigate, OpenWizard, RestartTours));
         Add("tuning", "🎚", () => new TuningPage(session));
         Add("calibration", "◎", () => new CalibrationPage(session));
         Add("profiles", "☰", () => new ProfilesPage(session, p => { if (cache.TryGetValue("tuning", out var t)) ((TuningPage)t).LoadFromProfile(p); RefreshHeader(); }));
         Add("measure", "⏱", () => new MeasurePage(session));
         Add("diag", "✚", () => new DiagPage(session));
-        Add("settings", "⚙", () => new SettingsPage(session, OnLanguageChanged, OpenWizard));
+        Add("settings", "⚙", () => new SettingsPage(session, OnLanguageChanged, OpenWizard, new DisplayActions(ApplyTextSize, OnPaletteChanged, () => UpdateCard.Make(session, updater, InstallUpdate))));
         var navBorder = new Border { Background = Ui.Panel, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = nav };
         DockPanel.SetDock(navBorder, Dock.Left); root.Children.Add(navBorder);
 
-        root.Children.Add(content);
-        Content = root;
+        root.Children.Add(content); Ui.Mark(nav, "nav");
+        shell = new Grid(); shell.Children.Add(root);
+        shell.LayoutTransform = Ui.ZoomTransform; Content = shell;
 
         padCombo.SelectionChanged -= PadChanged; padCombo.SelectionChanged += PadChanged;
         Navigate(current); RefreshHeader(); SyncDevices(true);
@@ -189,24 +275,47 @@ internal sealed class MainWindow : Window
 
     static void SetCol(UIElement e, int c) => Grid.SetColumn(e, c);
 
-    void Navigate(string key)
+    internal void Navigate(string key)
     {
-        current = key;
+        CloseTour(); current = key;
         var p = pages.First(x => x.Key == key);
         if (!cache.TryGetValue(key, out var page)) cache[key] = page = p.Make();
         content.Child = page;
         foreach (var x in pages) { bool on = x.Key == key; x.Btn.Background = on ? Ui.AccentDark : Brushes.Transparent; x.Btn.Foreground = on ? Ui.Accent : Ui.Text; }
         if (page is HomePage h) { h.Refresh(); h.Tick(session.Bridge.Snapshot); }
+        if (started) _ = Dispatcher.BeginInvoke(OfferTour, DispatcherPriority.Background);      // once the page is laid out
     }
 
-    void OnLanguageChanged(string code)
+    /// <summary>Text size chosen in the settings: the window grows with the text, never beyond the screen; it is never made smaller.</summary>
+    internal void ApplyTextSize()
+    {
+        Ui.UseTextSize(session.Settings.Display.TextSize); var screen = SystemParameters.WorkArea; double z = Math.Max(1, Ui.Zoom);
+        MinWidth = Math.Min(720 * z, screen.Width); MinHeight = Math.Min(520 * z, screen.Height);
+        double w = Math.Min(1020 * z, screen.Width), h = Math.Min(760 * z, screen.Height);
+        if (!(Width >= w)) Width = w; if (!(Height >= h)) Height = h;
+        if (IsLoaded && WindowState == WindowState.Normal) { Left = Math.Max(screen.Left, Math.Min(Left, screen.Right - Width)); Top = Math.Max(screen.Top, Math.Min(Top, screen.Bottom - Height)); }
+    }
+
+    internal void OnPaletteChanged()
+    {
+        Ui.UsePalette(Palettes.Parse(session.Settings.Display.Palette));
+        BuildShell(); Navigate("settings");      // everything is drawn again with the new colours
+    }
+
+    static void Detach(FrameworkElement e)
+    {
+        switch (e.Parent) { case Panel p: p.Children.Remove(e); break; case Border b: b.Child = null; break; }
+    }
+
+    internal void OnLanguageChanged(string code)
     {
         Loc.Instance.Language = code;
         BuildShell();            // pages are rebuilt lazily with the new language
         Navigate("settings");
     }
 
-    void Toast(string msg) { toastText.Text = msg; }
+    bool tourMessage;      // the message shown is the tour's own: the next tour takes it away
+    void Toast(string msg) { toastText.Text = msg; tourMessage = false; }
 
     void RefreshHeader()
     {
@@ -342,7 +451,7 @@ internal sealed class MainWindow : Window
 
     async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        if (closing) return;
+        if (closing) { e.Cancel = !cleaned; return; }      // the cleanup under way ends the program itself
         Log.Info($"Window closing: quitting={quitting}, closeToTray={session.Settings.CloseToTray}, tray={(tray != null)}");
         if (!quitting && session.Settings.CloseToTray && tray != null)
         {
@@ -367,7 +476,7 @@ internal sealed class MainWindow : Window
             else await session.ReleasePadAsync();
         }
         catch (Exception ex) { Log.Error("Shutdown", ex); }
-        session.Dispose();
+        cleaned = true; session.Dispose(); updater.Dispose();
         Application.Current.Shutdown();
     }
 }

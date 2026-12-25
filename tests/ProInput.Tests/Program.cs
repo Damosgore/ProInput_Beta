@@ -1473,5 +1473,64 @@ Test("position tap: everything in order, nothing while off, late reader", () =>
     long got = 0, bad = 0; var w = Task.Run(() => { for (int i = 1; i <= 300000; i++) { t.Write(new(i, i), new(i, i)); if (i % 500 == 0) Thread.Yield(); } }); double prev = 0;
     while (!w.IsCompleted || got == 0) while (t.TryRead(out var l, out var r)) { got++; if (l.X != l.Y || l != r || l.X <= prev) bad++; prev = l.X; } True(bad == 0 && got > 0, $"two threads: {bad} bad of {got}");
 });
+Console.WriteLine("Display and tour");
+Test("palettes: what must be told apart stays apart, for the vision they are made for", () =>
+{
+    var seenBy = new Dictionary<string, Vision[]> { ["standard"] = [Vision.Usual], ["redgreen"] = [Vision.Usual, Vision.Protan, Vision.Deutan], ["blueyellow"] = [Vision.Usual, Vision.Tritan] };
+    foreach (var p in Palettes.All) foreach (var v in seenBy[p.Id]) foreach (var set in new[] { new[] { p.Ok, p.Warn, p.Err }, [p.Dead, p.Anti, p.Axis, p.Max, Palette.High], [p.Dead, p.Anti, p.Axis, p.Max, Palette.Low] })
+        for (int i = 0; i < set.Length; i++) for (int j = i + 1; j < set.Length; j++) True(ColorVision.Distance(set[i], set[j], v) >= 15, $"{p.Id}, {v}: {set[i]} / {set[j]} = {ColorVision.Distance(set[i], set[j], v):0.0}");
+    True(ColorVision.Distance(Palettes.All[0].Dead, Palettes.All[0].Max, Vision.Deutan) < 10, "the usual palette is indeed a problem");
+});
+Test("palettes: messages stay readable on the cards", () => { foreach (var p in Palettes.All) foreach (var c in new[] { p.Ok, p.Warn, p.Err }) True(ColorVision.Contrast(c, "#050A1B") >= 4.5, p.Id + " " + c); });
+Test("palettes and text sizes: names, unknown values", () =>
+{
+    foreach (var p in Palettes.All) { True(p.Names.Length == 5 && p.Names.Append("set.colors." + p.Id).All(k => Strings.Fr.ContainsKey(k) && Strings.En.ContainsKey(k)), p.Id); }
+    True(Palettes.Parse("nope").Id == "standard" && Palettes.Parse(null).Id == "standard" && Palettes.Parse("redgreen").Id == "redgreen");
+    True(TextSizes.Clamp(0) == 90 && TextSizes.Clamp(100) == 100 && TextSizes.Clamp(999) == 150);
+});
+Test("tour: every bubble has its texts, no text is left over", () =>
+{
+    var keys = Tours.All.SelectMany(p => p.Value.SelectMany(s => new[] { Tours.Key(p.Key, s.Id, "title"), Tours.Key(p.Key, s.Id, "text") })).ToHashSet();
+    foreach (var k in keys) True(Strings.Fr.ContainsKey(k) && Strings.En.ContainsKey(k), k);
+    var extra = Strings.Fr.Keys.Where(k => System.Text.RegularExpressions.Regex.IsMatch(k, @"^tour\.\w+\.\d+\.")).Except(keys).ToList(); True(extra.Count == 0, string.Join(", ", extra));
+});
+Test("tour: pages already shown", () =>
+{
+    string s = Tours.Add(Tours.Add("", "home"), "tuning"); True(s == "home,tuning" && Tours.Add(s, "home") == s && Tours.Seen(s, "tuning") && !Tours.Seen(s, "diag") && !Tours.Seen("", "home") && !Tours.AllSeen(s));
+    foreach (var k in Tours.All.Keys) s = Tours.Add(s, k); True(Tours.AllSeen(s));
+});
+Test("tour: the bubble stays in the window and beside what it explains", () =>
+{
+    var rnd = new Random(3); int covers = 0;
+    for (int i = 0; i < 20000; i++)
+    {
+        double w = 480 + rnd.NextDouble() * 1000, h = 340 + rnd.NextDouble() * 700, bw = Math.Min(430, w - 24), bh = 120 + rnd.NextDouble() * 200, l = rnd.NextDouble() * w * .9, t = rnd.NextDouble() * h * .9, r = l + 20 + rnd.NextDouble() * (w - l - 20), b = t + 20 + rnd.NextDouble() * (h - t - 20);
+        var (x, y, c) = TourLayout.Place(w, h, (l, t, r, b), bw, bh); True(x >= 0 && y >= 0 && x + bw <= w + .01 && y + bh <= h + .01, $"outside: {w}x{h}");
+        bool hit = x < r && x + bw > l && y < b && y + bh > t; True(hit == c || !hit, "covers without saying so"); if (c) covers++;
+    }
+    True(covers > 0); var m = TourLayout.Place(1000, 700, null, 400, 200); True(m.X == 300 && m.Y == 250);
+});
+Test("display and update settings are saved", () =>
+{
+    var path = Path.Combine(Path.GetTempPath(), "display-" + Guid.NewGuid().ToString("N") + ".json");
+    new AppSettings { Display = new() { TextSize = 130, Palette = "redgreen", ToursSeen = "home" }, Updates = new() { Check = false, LastRun = "0.13.5" } }.Save(path); var s = AppSettings.Load(path); File.Delete(path);
+    True(s.Display == new DisplaySettings { TextSize = 130, Palette = "redgreen", ToursSeen = "home" } && !s.Updates.Check && s.Updates.LastRun == "0.13.5"); True(new AppSettings().Updates.Check && new AppSettings().Display.TextSize == 100);
+});
+
+Console.WriteLine("Updates");
+{
+    string sha = new('a', 64);
+    string Rel(string tag, string extra = "", string? url = null, string? digest = null, long size = 5) { var v = tag.TrimStart('v'); return $$"""{"tag_name":"{{tag}}","html_url":"https://github.com/Damosgore/ProInput_Beta/releases/tag/{{tag}}","draft":false,"prerelease":false{{extra}},"assets":[{"name":"SHA256SUMS.txt","size":1},{"name":"ProInput-Setup-{{v}}.exe","size":{{size}},"digest":"{{digest ?? "sha256:" + sha}}","browser_download_url":"{{url ?? $"https://github.com/Damosgore/ProInput_Beta/releases/download/{tag}/ProInput-Setup-{v}.exe"}}"}]}"""; }
+    string All(params string[] r) => "[" + string.Join(",", r) + "]";
+    Test("newest version, whatever the order", () => { var u = UpdateFeed.Newest(All(Rel("v0.9.9"), Rel("v0.14.10"), Rel("v0.14.9")), "0.14.0")!; True(u.Version == "0.14.10" && u.Sha256 == sha && u.InstallerName == "ProInput-Setup-0.14.10.exe" && u.Page.EndsWith("v0.14.10")); });
+    Test("nothing newer", () => True(UpdateFeed.Newest(All(Rel("v0.14.0"), Rel("v0.13.5")), "0.14.0") == null && UpdateFeed.Newest("[]", "0.14.0") == null));
+    Test("drafts, pre-releases and versions with a suffix are not offered", () => True(UpdateFeed.Newest(All(Rel("v1.0.0").Replace("\"draft\":false", "\"draft\":true"), Rel("v1.0.1").Replace("\"prerelease\":false", "\"prerelease\":true"), Rel("v1.0.2-test")), "0.14.0") == null));
+    Test("a file from elsewhere, without fingerprint or of an absurd size is refused", () => True(new[] { Rel("v1.0.0", url: "https://github.com/Other/ProInput_Beta/releases/download/v1/ProInput-Setup-1.0.0.exe"), Rel("v1.0.0", url: "http://github.com/Damosgore/ProInput_Beta/releases/download/x.exe"), Rel("v1.0.0", digest: ""), Rel("v1.0.0", digest: "sha256:zz"), Rel("v1.0.0", size: 0), Rel("v1.0.0", size: 900_000_000) }.All(r => UpdateFeed.Newest(All(r), "0.14.0") == null)));
+    Test("a broken release does not hide an older good one", () => True(UpdateFeed.Newest(All(Rel("v2.0.0", digest: ""), Rel("v1.0.0"), "{}"), "0.14.0")!.Version == "1.0.0"));
+    Test("an error page is an error, not \"up to date\"", () => { foreach (var bad in new[] { "{\"message\":\"rate limit\"}", "<html>" }) { bool threw = false; try { UpdateFeed.Newest(bad, "0.14.0"); } catch { threw = true; } True(threw, bad); } });
+    Test("a build with a suffix is compared by its number and never replaced", () => { True(UpdateFeed.Newest(All(Rel("v0.14.0")), "0.14.0-test1") == null && UpdateFeed.Newest(All(Rel("v0.14.1")), "0.14.0-test1") != null); True(!UpdateFeed.CanInstallOver("0.14.0-test1") && UpdateFeed.CanInstallOver("0.14.0")); });
+    Test("this version has a readable number", () => True(UpdateFeed.Number(AppPaths.Version) != null && UpdateFeed.Number("bad") == null));
+}
+
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

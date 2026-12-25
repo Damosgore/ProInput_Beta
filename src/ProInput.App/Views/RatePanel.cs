@@ -106,7 +106,7 @@ internal sealed class RatePanel : Grid
         expert.Visibility = s.Settings.AdvancedMode ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
         // order: first measure the pad and take the rate it suggests, then the rates themselves, then the live numbers, then the expert options
         Children.Add(Ui.Card(Ui.Stack(Ui.H2("rate.title"),
-            Ui.Row(test, applyRate), testResult, Ui.Label(Loc.T("rate.test.hint"), 12, false, Ui.Muted), new Border { Height = 12 },
+            Ui.Mark(Ui.Row(test, applyRate), "tune.rate"), testResult, Ui.Label(Loc.T("rate.test.hint"), 12, false, Ui.Muted), new Border { Height = 12 },
             rates, Ui.Label(Loc.T("tune.rates.hint"), 12, false, Ui.Muted), loadNote, outFix, autoNote, new Border { Height = 8 },
             Ui.Label(Loc.T("rate.live"), 13, true, Ui.Muted), live, source, sdl, cpu,
             expert)));

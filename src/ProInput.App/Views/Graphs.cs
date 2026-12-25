@@ -20,9 +20,14 @@ internal abstract class ResponsiveSquare : FrameworkElement
 
 internal static class Zones
 {
-    public static readonly Color Dead = Color.FromRgb(0xB2, 0x25, 0x4E), Axis = Color.FromRgb(0x22, 0x73, 0xE9), Max = Color.FromRgb(0x07, 0x95, 0x79),
-        Anti = Color.FromRgb(0xB3, 0x84, 0xFF), DeadLine = Color.FromRgb(0xFD, 0x8F, 0xA2), MaxLine = Color.FromRgb(0x1D, 0xE4, 0xB4),
-        Low = Color.FromRgb(0x02, 0x06, 0x1E), High = Color.FromRgb(0x29, 0x44, 0x85), Outside = Color.FromRgb(0x01, 0x02, 0x0C);
+    // set by the palette (Ui.UsePalette) before anything is drawn
+    public static Color Dead, Axis, Max, Anti, DeadLine, MaxLine; public static Color[] Traces = [];
+    public static readonly Color Low = C(Palette.Low), High = C(Palette.High), Outside = C("#01020C");
+    static Color C(string hex) => (Color)ColorConverter.ConvertFromString(hex);
+    public static void Use(Palette p)
+    {
+        Dead = C(p.Dead); Axis = C(p.Axis); Max = C(p.Max); Anti = C(p.Anti); DeadLine = C(p.DeadLine); MaxLine = C(p.MaxLine); Traces = [.. p.Traces.Select(C)];
+    }
     public static Color Lerp(Color a, Color b, double t) => Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
     public static FrameworkElement Swatch(Color c) => new Border { Width = 11, Height = 11, Background = new SolidColorBrush(c), CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center };
 }
@@ -50,8 +55,6 @@ internal sealed class StickView : ResponsiveSquare
     public double[]? Reference { get => reference; set { if (ReferenceEquals(reference, value)) return; reference = value; InvalidateVisual(); } }
     double[]? reference;
 
-    /// <summary>Colours of the outlines kept from one measurement to the next.</summary>
-    public static readonly Color[] TraceColors = [Color.FromRgb(0x7A, 0xA2, 0xF7), Color.FromRgb(0xFB, 0xBF, 0x24), Color.FromRgb(0xC0, 0x84, 0xFC)];
     /// <summary>Earlier outlines, line only, under the one being measured.</summary>
     public IReadOnlyList<double[]>? Traces { get => traces; set { if (ReferenceEquals(traces, value) && traceCount == (value?.Count ?? 0)) return; traces = value; traceCount = value?.Count ?? 0; InvalidateVisual(); } }
     IReadOnlyList<double[]>? traces; int traceCount;
@@ -214,7 +217,7 @@ internal sealed class StickView : ResponsiveSquare
         }
         Card("↑", 0, -1); Card("↓", 0, 1); Card("←", -1, 0); Card("→", 1, 0);
 
-        if (bmp == null && dead > 0) dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(40, 248, 113, 113)), new Pen(Ui.Err, 1) { DashStyle = DashStyles.Dash }, c, dead * rad, dead * rad);
+        if (bmp == null && dead > 0) dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(40, Zones.Dead.R, Zones.Dead.G, Zones.Dead.B)), new Pen(Ui.Err, 1) { DashStyle = DashStyles.Dash }, c, dead * rad, dead * rad);
         void Outline(double[] o, Brush? fill, Pen line)
         {
             var fig = new PathFigure { IsClosed = true, IsFilled = fill != null };
@@ -227,7 +230,7 @@ internal sealed class StickView : ResponsiveSquare
             var geo = new PathGeometry(); geo.Figures.Add(fig);
             dc.DrawGeometry(fill, line, geo);
         }
-        if (traces != null) for (int i = 0; i < traces.Count; i++) Outline(traces[i], null, new Pen(new SolidColorBrush(TraceColors[i % TraceColors.Length]), 2));
+        if (traces != null) for (int i = 0; i < traces.Count; i++) Outline(traces[i], null, new Pen(new SolidColorBrush(Zones.Traces[i % Zones.Traces.Length]), 2));
         if (gate != null && gate.Any(g => g > 0)) Outline(gate, Ui.AccentTint(50), new Pen(Ui.Accent, 1.5));
         if (reference != null) Outline(reference, null, new Pen(Ui.Raw, 1.5) { DashStyle = DashStyles.Dash });
         if (marks != null)

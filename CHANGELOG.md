@@ -1,4 +1,20 @@
-# ProInput 0.13.5 — Journal des versions / Changelog
+# ProInput 0.14.0 — Journal des versions / Changelog
+
+## Visite guidée, taille du texte, couleurs pour daltoniens, mises à jour / Guided tour, text size, colour-blind palettes, updates (0.14.0)
+
+**FR**
+- **Visite guidée** : la première fois que vous ouvrez ProInput ou un onglet, des bulles expliquent chaque réglage l'un après l'autre. « Suivant » et « Précédent » pour avancer, « Ignorer » ou Échap pour quitter. Le bouton « Visite guidée » de l'Accueil la relance quand vous voulez.
+- **Taille du texte** : 90, 100, 115, 130 ou 150 %, dans Paramètres. Les boutons et les graphes suivent, la fenêtre s'agrandit si besoin.
+- **Couleurs pour daltoniens** : deux palettes (rouge-vert et bleu-jaune) pour les graphes des sticks et les messages, dans Paramètres.
+- **Mises à jour** : ProInput prévient quand une nouvelle version est publiée sur GitHub. « Mettre à jour » la télécharge, vérifie son empreinte SHA-256, l'installe et rouvre ProInput. Rien ne s'installe sans votre accord et la recherche automatique se désactive dans Paramètres.
+- Les rangées de boutons passent à la ligne quand la fenêtre est étroite.
+
+**EN**
+- **Guided tour**: the first time you open ProInput or a tab, bubbles explain each setting one after the other. "Next" and "Back" to move, "Skip" or Escape to leave. The "Guided tour" button on Home starts it again whenever you like.
+- **Text size**: 90, 100, 115, 130 or 150%, in Settings. Buttons and graphs follow, and the window grows if needed.
+- **Colour-blind palettes**: two palettes (red-green and blue-yellow) for the stick graphs and the messages, in Settings.
+- **Updates**: ProInput tells you when a new version is published on GitHub. "Update" downloads it, checks its SHA-256 fingerprint, installs it and reopens ProInput. Nothing is installed without your consent, and the automatic check can be turned off in Settings.
+- Rows of buttons wrap when the window is narrow.
 
 ## Nouvelles couleurs / New colours (0.13.5)
 

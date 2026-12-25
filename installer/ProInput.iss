@@ -1,6 +1,6 @@
 ; Inno Setup 6 script. Build first with build.cmd, then: ISCC installer\ProInput.iss
 #define AppName "ProInput"
-#define AppVer "0.13.5"
+#define AppVer "0.14.0"
 [Setup]
 AppId={{6B7A2F0E-52D4-4B53-9C0A-4C1D8E3A7F10}
 AppName={#AppName}
@@ -43,8 +43,18 @@ Type: files; Name: "{autodesktop}\RL Input Lab.lnk"
 Filename: "schtasks.exe"; Parameters: "/Delete /TN ProInput /F"; Flags: runhidden; RunOnceId: "DelTask"
 [Run]
 Filename: "{app}\ProInput.exe"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent shellexec
+; update started from ProInput itself (Services\Updater.cs): silent, and ProInput comes back at the end
+Filename: "{app}\ProInput.exe"; Flags: nowait; Check: Relaunch
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{commonpf}\ProInput.update"
 
 [Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
 // The program usually stays alive in the notification area (close-to-tray, start with Windows), so its files are locked
 // during an update or an uninstall. Closing the window only hides it, so ask the running copy to quit, wait, then force.
 function ProInputRunning: Boolean;
@@ -61,13 +71,14 @@ begin
   if ProInputRunning then
   begin
     if FileExists(exe) then Exec(exe, '--quit', '', SW_HIDE, ewWaitUntilTerminated, rc);
-    for i := 1 to 40 do          // up to 10 s for a clean shutdown
+    for i := 1 to 120 do         // up to 30 s for a clean shutdown (the real controller is given back meanwhile)
     begin
       if not ProInputRunning then Break;
       Sleep(250);
     end;
     if ProInputRunning then
-      Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM ProInput.exe', '', SW_HIDE, ewWaitUntilTerminated, rc);
+      // no /T: during an update this installer was started by ProInput.exe, and would be stopped with it
+      Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM ProInput.exe', '', SW_HIDE, ewWaitUntilTerminated, rc);
   end;
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM RLInputLab.exe', '', SW_HIDE, ewWaitUntilTerminated, rc);   // old name
   Sleep(500);

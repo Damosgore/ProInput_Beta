@@ -1,0 +1,123 @@
+using System.Reflection;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+namespace ProInput;
+
+/// <summary>Opens the real window with throw-away settings and goes through every page and every bubble of the guided tour, in both languages, with each palette, two text sizes, the simple and the
+/// advanced mode, and the smallest window. Writes result.txt and pictures in the folder. Exit code: number of problems. Compiled only with -p:UiCheck=true, never in the published program.</summary>
+internal static class UiCheck
+{
+    static readonly List<string> problems = [], notes = []; static string folder = ""; static MainWindow win = null!; static Session session = null!;
+
+    public static async void Run(string outputFolder)
+    {
+        folder = Path.GetFullPath(outputFolder); Directory.CreateDirectory(folder);
+        try
+        {
+            AppPaths.Root = Path.Combine(Path.GetTempPath(), "proinput-uicheck-" + Environment.ProcessId); AppPaths.EnsureAll(); Log.Init(AppPaths.Logs);
+            Application.Current.DispatcherUnhandledException += (_, a) => { problems.Add("Unhandled: " + a.Exception); a.Handled = true; };
+            Loc.Instance.Language = "fr"; session = new Session(new AppSettings()); win = new MainWindow(session); win.Show(); await Idle();
+            foreach (bool advanced in new[] { false, true })
+            {
+                session.SaveSettings(s => s with { AdvancedMode = advanced }); session.NotifyModeChanged(); await Idle();
+                await Pages(advanced ? "advanced" : "simple");
+            }
+            foreach (var p in Palettes.All.Skip(1)) { session.SaveSettings(s => s with { Display = s.Display with { Palette = p.Id } }); win.OnPaletteChanged(); await Idle(); await Pages(p.Id); }
+            session.SaveSettings(s => s with { Display = s.Display with { Palette = "standard" } }); win.OnPaletteChanged();
+            foreach (int size in new[] { 90, 150 }) { session.SaveSettings(s => s with { Display = s.Display with { TextSize = size } }); win.ApplyTextSize(); await Idle(); notes.Add($"text {size} %: window {win.ActualWidth:0}x{win.ActualHeight:0}, zoom {Ui.Zoom}"); await Pages("text" + size); }
+            await PopupSize();
+            win.OnLanguageChanged("en"); await Idle(); await Pages("en150");
+            session.SaveSettings(s => s with { Display = s.Display with { TextSize = 100 } }); win.ApplyTextSize(); win.Width = win.MinWidth; win.Height = win.MinHeight; await Idle(); await Pages("small");
+            await Banner();
+            if (Environment.GetEnvironmentVariable("PROINPUT_CHECK_DOWNLOAD") == "1") await Download();
+            if (Environment.GetEnvironmentVariable("PROINPUT_CHECK_SETUP") is { Length: > 0 } setup) { Updater.Start(setup, "fr"); notes.Add("installer started"); }
+        }
+        catch (Exception e) { problems.Add("Stopped: " + e); }
+        File.WriteAllText(Path.Combine(folder, "result.txt"), string.Join("\n", problems.Select(p => "PROBLEM " + p).Concat(notes).Append($"{problems.Count} problem(s)")), new UTF8Encoding(false));
+        Environment.Exit(Math.Min(problems.Count, 100));
+    }
+
+    static async Task Idle() { for (int i = 0; i < 3; i++) await Application.Current.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); await Task.Delay(60); }
+
+    static FrameworkElement Root => (FrameworkElement)win.Content;
+
+    static void Picture(string name)
+    {
+        var r = Root; double z = Ui.Zoom; var bmp = new RenderTargetBitmap((int)Math.Ceiling(r.ActualWidth * z), (int)Math.Ceiling(r.ActualHeight * z), 96, 96, PixelFormats.Pbgra32);
+        var v = new DrawingVisual(); using (var dc = v.RenderOpen()) { var box = new Rect(0, 0, r.ActualWidth * z, r.ActualHeight * z); dc.DrawRectangle(Ui.Bg, null, box); dc.DrawRectangle(new VisualBrush(r) { Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, r.ActualWidth * z, r.ActualHeight * z) }, null, box); }
+        bmp.Render(v); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bmp)); using var f = File.Create(Path.Combine(folder, name + ".png")); png.Save(f);
+    }
+
+    static async Task Pages(string setup)
+    {
+        foreach (var (page, steps) in Tours.All)
+        {
+            win.Navigate(page); await Idle(); Picture($"{setup}-{page}"); int seen = 0;
+            win.StartTour(); await Idle();
+            if (win.Tour is not { } tour) { problems.Add($"{setup} {page}: no tour"); continue; }
+            int expected = steps.Count(s => !s.Optional || session.Settings.AdvancedMode); if (tour.Count != expected) problems.Add($"{setup} {page}: {tour.Count} bubbles, {expected} expected");
+            while (win.Tour == tour && seen < 50)
+            {
+                seen++; var s = tour.Current; var (target, hole, b) = tour.Layout; string at = $"{setup} {page} {s.Id}"; double w = Root.ActualWidth, h = Root.ActualHeight;
+                if (s.Targets.Length > 0 && target == null) problems.Add(at + ": nothing to point at (" + string.Join(", ", s.Targets) + ")"); else if (target != null && hole == null) problems.Add(at + ": target out of sight");
+                if (target != null && s.Targets.Length > 0 && target.Uid != s.Targets[0]) notes.Add(at + ": points at " + target.Uid);
+                if (b.Left < 0 || b.Top < 0 || b.Right > w + 1 || b.Bottom > h + 1) problems.Add($"{at}: bubble {b} outside {w:0}x{h:0}");
+                if (hole is { } o && o.IntersectsWith(b)) notes.Add($"{at}: the bubble covers part of the element");
+                if (setup is "simple" or "advanced" or "text150" or "small" || s.Id <= 2) Picture($"{setup}-{page}-tour{s.Id:00}");
+                tour.Go(1); await Idle();
+            }
+            if (win.Tour != null) problems.Add($"{setup} {page}: the tour does not end"); else if (!Tours.Seen(session.Settings.Display.ToursSeen, page)) problems.Add($"{setup} {page}: not remembered as seen");
+        }
+    }
+
+    /// <summary>The open lists are separate windows: they must follow the text size too.</summary>
+    static async Task PopupSize()
+    {
+        win.Navigate("settings"); await Idle();
+        if (First<ComboBox>(Root, c => c.IsVisible && c.IsEnabled && c.Items.Count > 1 && c.MinWidth < 280) is not { } box) { problems.Add("no list on the settings page"); return; }
+        box.IsDropDownOpen = true; await Idle();
+        if (box.ItemContainerGenerator.ContainerFromIndex(1) is ComboBoxItem { ActualHeight: > 1 } item)
+        {
+            double shown = item.PointToScreen(new Point(0, item.ActualHeight)).Y - item.PointToScreen(new Point(0, 0)).Y, dpi = VisualTreeHelper.GetDpi(win).DpiScaleY, z = shown / item.ActualHeight / dpi;
+            notes.Add($"open list zoom {z:0.00}"); if (Math.Abs(z - Ui.Zoom) > .04) problems.Add($"open list shown at {z:0.00}, text size {Ui.Zoom:0.00}");
+        }
+        else problems.Add("the list did not open");
+        box.IsDropDownOpen = false; await Idle();
+    }
+
+    static T? First<T>(DependencyObject from, Func<T, bool> ok) where T : DependencyObject
+    {
+        for (int i = 0, n = VisualTreeHelper.GetChildrenCount(from); i < n; i++) { var c = VisualTreeHelper.GetChild(from, i); if (c is T t && ok(t)) return t; if (First(c, ok) is { } found) return found; }
+        return null;
+    }
+
+    static Updater Up => (Updater)typeof(MainWindow).GetField("updater", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(win)!;
+
+    static async Task Banner()
+    {
+        var u = Up; void Set(string p, object v) => typeof(Updater).GetProperty(p)!.SetValue(u, v);
+        Set("Info", new UpdateInfo("99.0.0", "x.exe", "", 1, "", UpdateFeed.Releases)); Set("Progress", .42); win.Width = 1020; win.Height = 760;
+        foreach (var step in new[] { UpdateStep.Available, UpdateStep.Downloading, UpdateStep.Failed, UpdateStep.UpToDate })
+        {
+            typeof(Updater).GetMethod("Set", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(u, [step, "test"]); win.Navigate("settings"); await Idle(); Picture("update-" + step.ToString().ToLowerInvariant());
+            var banner = First<UpdateBanner>(Root, _ => true); bool shown = banner is { IsVisible: true }; if (shown == (step == UpdateStep.UpToDate)) problems.Add($"update banner at {step}: visible {shown}");
+        }
+    }
+
+    /// <summary>A real download of the latest published installer, up to its verification.</summary>
+    static async Task Download()
+    {
+        using var http = new System.Net.Http.HttpClient(); http.DefaultRequestHeaders.UserAgent.ParseAdd("ProInput-UiCheck");
+        var info = UpdateFeed.Newest(await http.GetStringAsync(UpdateFeed.Feed), "0.1.0"); if (info == null) { problems.Add("no published version found"); return; }
+        await Up.CheckAsync(false); notes.Add("check from this version: " + Up.Step); if (Up.Step is not (UpdateStep.UpToDate or UpdateStep.Available)) problems.Add("check failed: " + Up.Error);
+        var t = System.Diagnostics.Stopwatch.StartNew(); using var stop = new CancellationTokenSource(); string file = await Up.DownloadAsync(info, stop);
+        notes.Add($"downloaded and verified {info.InstallerName}: {new FileInfo(file).Length} bytes in {t.Elapsed.TotalSeconds:0.0} s, in {Path.GetDirectoryName(file)}");
+        try { using var stop2 = new CancellationTokenSource(); await Up.DownloadAsync(info with { Sha256 = new string('0', 64) }, stop2); problems.Add("a wrong fingerprint was accepted"); }
+        catch (InvalidDataException) { notes.Add("wrong fingerprint refused, file kept: " + File.Exists(file)); }
+        Updater.Clean(); if (Directory.Exists(Updater.Folder)) problems.Add("the update folder was not removed");
+    }
+}

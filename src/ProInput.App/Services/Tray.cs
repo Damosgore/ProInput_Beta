@@ -18,6 +18,7 @@ internal sealed class Tray : IDisposable
         menu.Items.Add(state); menu.Items.Add(new System.Windows.Forms.ToolStripSeparator()); menu.Items.Add(open); menu.Items.Add(quit);
         icon = new System.Windows.Forms.NotifyIcon { Icon = ico ?? System.Drawing.SystemIcons.Application, ContextMenuStrip = menu, Visible = true };
         icon.MouseClick += (_, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) onOpen(); };
+        icon.BalloonTipClicked += (_, _) => onOpen();
         Refresh(false);
     }
 

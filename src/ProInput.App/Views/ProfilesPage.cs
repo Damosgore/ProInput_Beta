@@ -23,9 +23,9 @@ internal sealed class ProfilesPage : Grid
         var folder = Ui.Btn(Loc.T("btn.open_folder"), (_, _) => { try { Directory.CreateDirectory(session.Store.Directory); System.Diagnostics.Process.Start("explorer.exe", session.Store.Directory); } catch (Exception e) { Log.Warn(e.Message); } });
 
         var page = Ui.Stack(Ui.Title("prof.title"), new Border { Height = 10 },
-            Ui.Card(Ui.Stack(Ui.H2("prof.builtin"), presetList)),
-            Ui.Card(Ui.Stack(Ui.H2("prof.mine"), userList,
-                Ui.Label(Loc.T("prof.name"), 12, false, Ui.Muted), Ui.Row(name, save), new Border { Height = 8 }, Ui.Row(import, folder, undoBtn), status)));
+            Ui.Mark(Ui.Card(Ui.Stack(Ui.H2("prof.builtin"), presetList)), "prof.builtin"),
+            Ui.Mark(Ui.Card(Ui.Stack(Ui.H2("prof.mine"), userList,
+                Ui.Mark(Ui.Stack(Ui.Label(Loc.T("prof.name"), 12, false, Ui.Muted), Ui.Row(name, save)), "prof.save"), new Border { Height = 8 }, Ui.Row(import, folder, Ui.Mark(undoBtn, "prof.undo")), status)), "prof.mine"));
         Children.Add(Ui.Scroll(page));
         Rebuild();
     }

@@ -25,7 +25,7 @@ internal sealed class WizardWindow : Window
     public WizardWindow(Session s)
     {
         session = s;
-        Title = Loc.T("wiz.title"); Width = 640; Height = 560; MinWidth = 520; MinHeight = 440;
+        Title = Loc.T("wiz.title");
         WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = Ui.Bg; Foreground = Ui.Text;
         back = Ui.Btn(Loc.T("wiz.back"), async (_, _) => await GoAsync(step - 1));
         next = Ui.Btn(Loc.T("wiz.next"), async (_, _) => await NextAsync(), true, 110);
@@ -37,7 +37,7 @@ internal sealed class WizardWindow : Window
         var head = Ui.Stack(stepText, titleText, new Border { Height = 10 }); DockPanel.SetDock(head, Dock.Top); root.Children.Add(head);
         DockPanel.SetDock(buttons, Dock.Bottom); root.Children.Add(buttons);
         root.Children.Add(Ui.Scroll(body));
-        Content = root;
+        Ui.Fill(this, root, 640, 560, 520, 440);
         timer.Tick += (_, _) => OnTick();
         Closing += (_, e) => { if (activating) e.Cancel = true; };        // the activation changes the system: it is never interrupted half-way
         Closed += (_, _) => timer.Stop();
