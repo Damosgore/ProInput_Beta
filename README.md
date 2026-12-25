@@ -8,7 +8,7 @@
 
 ## Fonctions / Features
 
-- **Zones mortes** intérieure (radiale ou axiale) et extérieure, anti-zone morte, forme de la course (cercle, carré, carré progressif). / Inner (radial or axial) and outer dead zones, anti-dead zone, travel shape (circle, square, progressive square).
+- **Zones mortes** intérieure (radiale ou axiale) et extérieure, anti-zone morte, forme de la course (cercle, carré, hybride). / Inner (radial or axial) and outer dead zones, anti-dead zone, travel shape (circle, square, hybrid).
 - **Courbes de réponse** (puissance, sinus, courbe libre à 5 points), gains par axe, gâchettes (zone morte, course, courbe). / Response curves (power, sine, free 5-point curve), per-axis gains, triggers.
 - **Résolution** 6 à 12 bits ou native, **calibration** des sticks par manette (centre, contour circulaire, asymétrie). / 6 to 12-bit or native resolution, stick calibration for each controller (centre, circular outline, asymmetry).
 - **Fréquences** de lecture jusqu'à 8000 Hz, sortie automatique ou fixe, test de la fréquence réelle de la manette, mesure de latence. / Read rate up to 8000 Hz, automatic or fixed output, real pad rate test, latency measurement.

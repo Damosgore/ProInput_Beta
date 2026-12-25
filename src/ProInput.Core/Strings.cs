@@ -1,6 +1,6 @@
 namespace ProInput;
 
-public static class Strings
+public static partial class Strings
 {
     public static readonly Dictionary<string, string> Fr = new()
     {
@@ -31,7 +31,7 @@ public static class Strings
         ["tune.gainx"] = "Sensibilité X", ["tune.gainy"] = "Sensibilité Y", ["tune.curve"] = "Courbe de réponse",
         ["tune.curve.hint"] = "< 1 : plus réactif au centre · > 1 : plus précis au centre",
         ["tune.shape"] = "Forme de la zone morte interne", ["tune.shape.radial"] = "Circulaire", ["tune.shape.square"] = "Carrée", ["tune.shape.axial"] = "En croix",
-        ["tune.gate"] = "Forme de la course (limite extérieure)", ["tune.gate.native"] = "Native", ["tune.gate.circle"] = "Cercle", ["tune.gate.square"] = "Carré", ["tune.gate.squirclesquare"] = "Carré progressif", ["tune.gate.ellipticalsquare"] = "Carré progressif",
+        ["tune.gate"] = "Forme de la course (limite extérieure)", ["tune.gate.native"] = "Native", ["tune.gate.circle"] = "Cercle", ["tune.gate.square"] = "Carré", ["tune.gate.squirclesquare"] = "Hybride", ["tune.gate.ellipticalsquare"] = "Hybride",
         ["tune.triggers"] = "Gâchettes", ["tune.ltdead"] = "Gâchette gauche : début", ["tune.rtdead"] = "Gâchette droite : début", ["tune.ltmax"] = "Gâchette gauche : fin", ["tune.rtmax"] = "Gâchette droite : fin",
         ["tune.rates"] = "Fréquences", ["tune.readhz"] = "Lecture", ["tune.outhz"] = "Sortie", ["tune.outauto"] = "Automatique (dès qu'un état change)",
         ["tune.advanced"] = "Avancé", ["tune.rates.hint"] = "Choisis la fréquence d'envoi de ta manette (polling). Jusqu'à 2000 Hz, ProInput lit deux fois plus vite (1000 Hz → 2000 lectures/s) pour ne jamais lire un état en retard ; à 4000 et 8000 Hz, il lit autant de fois que la manette envoie (4000 et 8000 lectures/s). Cela ne change pas le polling USB (voir overclocking ci-dessous). « Automatique » (sortie) envoie un état à chaque changement, ce n'est pas une fréquence de 0 Hz (à partir de 4000 Hz en lecture, au plus 2000 envois par seconde) ; « Natif » (résolution) garde la précision d'origine mais les autres réglages restent appliqués.",
@@ -186,7 +186,7 @@ public static class Strings
         ["slider.keys"] = "Flèches : réglage fin · Page préc./suiv. : grand pas · Début/Fin : minimum/maximum",
         ["slider.type"] = "Tapez une valeur puis Entrée (virgule ou point acceptés)",
         ["slider.value"] = "valeur",
-        ["tune.gate.hint"] = "Limite la course maximale du stick. Cercle : coupe au cercle. Carré : étire le cercle jusqu'au carré, du même facteur à toutes les intensités. Carré progressif : étirement croissant, presque nul près du centre et fort près du bord ; l'angle de la poussée est conservé et haut, bas, gauche et droite ne sont jamais modifiés.",
+        ["tune.gate.hint"] = "Limite la course maximale du stick. Cercle : coupe au cercle. Carré : étire le cercle jusqu'au carré, du même facteur à toutes les intensités. Hybride (anciennement « Carré progressif ») : étirement croissant, presque nul près du centre et fort près du bord ; l'angle de la poussée est conservé et haut, bas, gauche et droite ne sont jamais modifiés.",
         ["tune.gate.nativenote"] = "Course native en vigueur (aucune limite) : zones mortes, courbe et gains s'appliquent quand même. Pour y revenir plus tard, choisis le préréglage « Native ».",
         ["tune.shape.hint"] = "Zone centrale ignorée. Indépendante de la forme de course ci-dessous.",
         ["tune.shape.short"] = "Zone morte",
@@ -460,7 +460,7 @@ public static class Strings
         ["tour.tuning.4.title"] = "La résolution",
         ["tour.tuning.4.text"] = "Le nombre de positions possibles sur l'axe. « Native » ne modifie rien ; 8 bits en garde 256 et rend le stick moins sensible aux petits tremblements.",
         ["tour.tuning.5.title"] = "La forme",
-        ["tour.tuning.5.text"] = "Circulaire : même sensibilité dans toutes les directions. Croix : aide les inputs parfaits haut, bas, droite et gauche. Carré : permet d'atteindre les valeurs maximales sur les diagonales mais augmente la sensibilité des diagonales.\nHybride (« Carré progressif », dans les formes avancées) : conserve le feeling et la sensibilité « Circulaire » tout en permettant d'atteindre les valeurs maximales en diagonale.",
+        ["tour.tuning.5.text"] = "Circulaire : même sensibilité dans toutes les directions. Croix : aide les inputs parfaits haut, bas, droite et gauche. Carré : permet d'atteindre les valeurs maximales sur les diagonales mais augmente la sensibilité des diagonales.\nHybride (dans les formes avancées) : conserve le feeling et la sensibilité « Circulaire » tout en permettant d'atteindre les valeurs maximales en diagonale.",
         ["tour.tuning.6.title"] = "La zone morte",
         ["tour.tuning.6.text"] = "La zone du centre où le stick est ignoré.",
         ["tour.tuning.7.title"] = "L'anti-zone morte",
@@ -560,7 +560,7 @@ public static class Strings
         ["tune.gainx"] = "X sensitivity", ["tune.gainy"] = "Y sensitivity", ["tune.curve"] = "Response curve",
         ["tune.curve.hint"] = "< 1: more reactive near centre · > 1: finer near centre",
         ["tune.shape"] = "Inner dead zone shape", ["tune.shape.radial"] = "Circular", ["tune.shape.square"] = "Square", ["tune.shape.axial"] = "Cross (axial)",
-        ["tune.gate"] = "Travel shape (outer limit)", ["tune.gate.native"] = "Native", ["tune.gate.circle"] = "Circle", ["tune.gate.square"] = "Square", ["tune.gate.squirclesquare"] = "Progressive square", ["tune.gate.ellipticalsquare"] = "Progressive square",
+        ["tune.gate"] = "Travel shape (outer limit)", ["tune.gate.native"] = "Native", ["tune.gate.circle"] = "Circle", ["tune.gate.square"] = "Square", ["tune.gate.squirclesquare"] = "Hybrid", ["tune.gate.ellipticalsquare"] = "Hybrid",
         ["tune.triggers"] = "Triggers", ["tune.ltdead"] = "Left trigger: start", ["tune.rtdead"] = "Right trigger: start", ["tune.ltmax"] = "Left trigger: end", ["tune.rtmax"] = "Right trigger: end",
         ["tune.rates"] = "Rates", ["tune.readhz"] = "Read", ["tune.outhz"] = "Output", ["tune.outauto"] = "Automatic (as soon as a state changes)",
         ["tune.advanced"] = "Advanced", ["tune.rates.hint"] = "Pick your pad's polling rate. Up to 2000 Hz, ProInput reads twice as fast (1000 Hz → 2000 reads/s) so a state is never read late; at 4000 and 8000 Hz it reads as often as the pad sends (4000 and 8000 reads/s). This does not change USB polling (see overclocking below). \"Automatic\" output sends a state at every change (it is not a 0 Hz rate; from a 4000 Hz read rate, at most 2000 a second); \"Native\" resolution keeps the original precision but every other setting still applies.",
@@ -715,7 +715,7 @@ public static class Strings
         ["slider.keys"] = "Arrows: fine adjustment · Page up/down: big step · Home/End: minimum/maximum",
         ["slider.type"] = "Type a value then Enter (comma or point accepted)",
         ["slider.value"] = "value",
-        ["tune.gate.hint"] = "Limits the stick's maximum travel. Circle: cuts at the circle. Square: stretches the circle to the square by the same factor at every intensity. Progressive square: growing stretch, almost none near the centre and strong near the rim; the direction of the push is kept and up, down, left and right are never changed.",
+        ["tune.gate.hint"] = "Limits the stick's maximum travel. Circle: cuts at the circle. Square: stretches the circle to the square by the same factor at every intensity. Hybrid (formerly “Progressive square”): growing stretch, almost none near the centre and strong near the rim; the direction of the push is kept and up, down, left and right are never changed.",
         ["tune.gate.nativenote"] = "Native travel is in force (no limit): dead zones, curve and gains still apply. To come back to it later, pick the \"Native\" shape preset.",
         ["tune.shape.hint"] = "Central area that is ignored. Independent of the travel shape below.",
         ["tune.shape.short"] = "Dead zone",
@@ -989,7 +989,7 @@ public static class Strings
         ["tour.tuning.4.title"] = "Resolution",
         ["tour.tuning.4.text"] = "The number of possible positions on the axis. “Native” changes nothing; 8 bits keeps 256 of them and makes the stick less sensitive to small tremors.",
         ["tour.tuning.5.title"] = "Shape",
-        ["tour.tuning.5.text"] = "Circular: same sensitivity in every direction. Cross: helps with perfect up, down, left and right inputs. Square: lets you reach the maximum values on the diagonals, but makes the diagonals more sensitive.\nHybrid (“Progressive square”, in the advanced shapes): keeps the feel and sensitivity of “Circular” while letting you reach the maximum values on the diagonals.",
+        ["tour.tuning.5.text"] = "Circular: same sensitivity in every direction. Cross: helps with perfect up, down, left and right inputs. Square: lets you reach the maximum values on the diagonals, but makes the diagonals more sensitive.\nHybrid (in the advanced shapes): keeps the feel and sensitivity of “Circular” while letting you reach the maximum values on the diagonals.",
         ["tour.tuning.6.title"] = "Dead zone",
         ["tour.tuning.6.text"] = "The area in the centre where the stick is ignored.",
         ["tour.tuning.7.title"] = "Anti-dead zone",

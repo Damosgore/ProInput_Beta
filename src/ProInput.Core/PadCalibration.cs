@@ -4,11 +4,13 @@ using System.Text.Json.Serialization;
 namespace ProInput;
 
 /// <summary>What was measured on one stick of one physical pad: centre and range of each axis, asymmetry, outer outline. Null = not measured.</summary>
-public sealed record StickCal(AxisCal? X = null, AxisCal? Y = null, StickAsym? Asym = null, StickRim? Rim = null)
+/// <param name="Tremble">The pad's own trembling at the last guided calibration (null = measured before 0.15).</param><param name="Filter">The two optional filters.</param>
+public sealed record StickCal(AxisCal? X = null, AxisCal? Y = null, StickAsym? Asym = null, StickRim? Rim = null, double? Tremble = null, StickFilter? Filter = null)
 {
     public static StickCal Of(Stick s) => new(s.X, s.Y, s.Asym, s.Rim);
     public Stick ApplyTo(Stick s) => s with { X = X, Y = Y, Asym = Asym, Rim = Rim };
-    [JsonIgnore] public bool IsEmpty => X == null && Y == null && Asym == null && Rim == null;
+    [JsonIgnore] public bool IsEmpty => X == null && Y == null && Asym == null && Rim == null && Filter == null;
+    [JsonIgnore] public bool Valid => (Filter?.Valid ?? true) && Tremble is null or (>= 0 and <= 1);
 }
 
 /// <summary>Calibration of both sticks of one pad. It belongs to the pad, not to the way of playing: it is kept apart from the profiles and laid over whichever is active.</summary>
@@ -20,7 +22,7 @@ public sealed record PadCal(StickCal Left, StickCal Right)
     public StickCal Side(int side) => side == 0 ? Left : Right;
     public PadCal WithSide(int side, StickCal c) => side == 0 ? this with { Left = c } : this with { Right = c };
     [JsonIgnore] public bool IsEmpty => Left.IsEmpty && Right.IsEmpty;
-    [JsonIgnore] public bool Valid => Left is not null && Right is not null && ApplyTo(Profile.Default).Valid;
+    [JsonIgnore] public bool Valid => Left is { Valid: true } && Right is { Valid: true } && ApplyTo(Profile.Default).Valid;
 }
 
 /// <summary>How a connected pad is recognised. With a serial number (Bluetooth address of a DualSense, USB serial…) this very pad is recognised; without one, only its

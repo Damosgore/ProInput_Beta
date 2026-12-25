@@ -9,6 +9,10 @@ public sealed record StickCalResult(AxisCal X, AxisCal Y, double Noise, double R
     /// <summary>Outermost raw position met in each direction, to draw the outline again around another centre.</summary>
     public Vec[] Outer { get; init; } = [];
 
+    internal static StickRim? Pushed(StickRim? rim, CenterReturns? ret, AxisCal x, AxisCal y) => ret?.Reach is not { } r ? rim : rim?.WithPushes(r.OfType<Vec>().Select(v => new Vec(x.Apply(v.X), y.Apply(v.Y))));
+    /// <summary>Trembling of the pad itself, at the centre or against the stop, whichever is stronger.</summary>
+    public double Tremble => Math.Max(Noise, Returns?.EdgeNoise ?? 0);
+
     /// <summary>The same measurement for someone who does not want the centre moved: the travel and the outline are taken around the pad's own zero, and the recommended
     /// dead zone also has to hide the offset that stays.</summary>
     public StickCalResult AroundZero()
@@ -17,7 +21,7 @@ public sealed record StickCalResult(AxisCal X, AxisCal Y, double Noise, double R
         double off = CenterReturns.Dist(default, new(x.Apply(X.Center), y.Apply(Y.Center)));
         return this with
         {
-            X = x, Y = y, Rim = Rim == null ? null : StickRim.From(Outer.Select(v => new Vec(x.Apply(v.X), y.Apply(v.Y)))),
+            X = x, Y = y, Rim = Rim == null ? null : Pushed(StickRim.From(Outer.Select(v => new Vec(x.Apply(v.X), y.Apply(v.Y)))), Returns, x, y),
             RecommendedDead = off < .002 ? RecommendedDead : Math.Min(.3, Math.Ceiling((RecommendedDead + off + .003) * 200 - 1e-9) / 200),
         };
     }
@@ -154,7 +158,7 @@ public sealed class CalibrationSession
         var (ax, okx) = Axis(c.X, turned ? min[idx] : c.X, turned ? max[idx] : c.X);
         var (ay, oky) = Axis(c.Y, turned ? min[idx + 1] : c.Y, turned ? max[idx + 1] : c.Y);
         var outer = Outer(idx / 2);
-        var rim = okx && oky ? StickRim.From(outer.Select(v => new Vec(ax.Apply(v.X), ay.Apply(v.Y)))) : null;
+        var rim = okx && oky ? StickCalResult.Pushed(StickRim.From(outer.Select(v => new Vec(ax.Apply(v.X), ay.Apply(v.Y)))), ret, ax, ay) : null;
         return new(ax, ay, noise, rec, stable, okx && oky, (double[])gate.Clone(), rim, ret) { SingleReleaseError = ret == null ? 0 : CenterReturns.Dist(rest, c), Outer = outer };
     }
 

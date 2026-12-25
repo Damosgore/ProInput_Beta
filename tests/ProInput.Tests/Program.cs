@@ -1576,5 +1576,172 @@ Console.WriteLine("Updates");
     Test("this version has a readable number", () => True(UpdateFeed.Number(AppPaths.Version) != null && UpdateFeed.Number("bad") == null));
 }
 
+Console.WriteLine("Ordinary pushes");
+// a stick sampled 250 times a second: pushed to its stop (reach = share of what leaning gives), held a moment, brought back, let go
+static double PushOut(Action<double, Vec> feed, double now, double deg, Vec c, double reach, Vec rest, Random rnd, double noise = .001, double hold = .12, double outS = .1, double back = .35)
+{
+    double a = deg * Math.PI / 180; Vec At(double k, Vec from) => new(from.X + (c.X + reach * Math.Cos(a) - from.X) * k + (rnd.NextDouble() - .5) * 2 * noise, from.Y + (c.Y + reach * Math.Sin(a) - from.Y) * k + (rnd.NextDouble() - .5) * 2 * noise);
+    for (double t = 0; t < outS; t += .004) feed(now += .004, At(t / outS, c)); for (double t = 0; t < hold; t += .004) feed(now += .004, At(1, c));
+    for (double t = 0; t < back; t += .004) feed(now += .004, At(1 - t / back, rest)); for (double t = 0; t < .5; t += .004) feed(now += .004, At(0, rest)); return now;
+}
+Test("the stop is found on the way, slow or as a flick, and shown until the stick is back", () =>
+{
+    foreach (double hold in new[] { .12, .5, 0.0 })
+    {
+        var rnd = new Random(5); var c = new ReturnCapture(); c.Start(default, .001); double now = 0;
+        for (int d = 0; d < 8; d++) now = PushOut(c.Feed, now, d * 45 + 6, default, d % 2 == 0 ? .9 : 1.05, default, rnd, hold: hold);
+        True(c.Complete, "complete"); var r = c.Result()!; for (int d = 0; d < 8; d++) { var v = r.Reach![d]!.Value; double m = Math.Sqrt(v.X * v.X + v.Y * v.Y), want = d % 2 == 0 ? .9 : 1.05; True(Near(m, want, hold > 0 ? .003 : .02) && Near(Math.IEEERemainder(Math.Atan2(v.Y, v.X) * 180 / Math.PI - d * 45 - 6, 360), 0, 1), $"hold {hold}, direction {d}: {m:0.000}"); }
+        if (hold > .3) True(r.EdgeNoise is > .0002 and < .0015, "edge noise " + r.EdgeNoise);
+    }
+    var k = new ReturnCapture(); k.Start(default, .001); True(k.Marks.All(m => m == PushMark.Todo)); double t = 0; for (int i = 0; i < 40; i++) k.Feed(t += .004, new(0, .95));
+    True(k.Marks[2] == PushMark.Touched && k.Marks.Count(m => m == PushMark.Todo) == 7, "yellow: touched"); for (int i = 0; i < 10; i++) k.Feed(t += .004, new(0, .5)); True(k.Marks[2] == PushMark.Touched, "still on the way back"); for (int i = 0; i < 150; i++) k.Feed(t += .004, default); True(k.Marks[2] == PushMark.Done);
+});
+static CalibrationSession WithPushes(Func<double, double> edge, Func<int, double> share, int seed)
+{
+    var rnd = new Random(seed); var c = new CalibrationSession { CenterSeconds = 1, MeasureReturns = true }; double now = 0; c.Start(0); void Both(double t, Vec v) => c.Feed(t, v, v);
+    while (c.Phase == CalPhase.Center) Both(now += .004, default);
+    for (int d = 0; d < 8; d++) { double a = d * 45 + rnd.Next(-10, 11); now = PushOut(Both, now, a, default, edge(a * Math.PI / 180) * share(d), default, rnd); }
+    for (double a = 0; c.Phase == CalPhase.Range; a += .02) { double r = edge(a) * (.995 + rnd.NextDouble() * .005); Both(now += .004, new(r * Math.Cos(a), r * Math.Sin(a))); }
+    return c;
+}
+static double Egg(double a) => .93 + .04 * Math.Cos(a) + .03 * Math.Sin(2 * a);      // never beyond 100 %: the pad reports all of it
+Test("ordinary pushes bring the end of the travel back to where they stop, with a 1 % margin", () =>
+{
+    double worstOld = 1, worstNew = 1, dead = 0;
+    for (int seed = 1; seed <= 30; seed++)
+    {
+        double soft = .97 + seed % 3 * .005; var c = WithPushes(Egg, d => soft + (d % 3 - 1) * .003, seed); var s = CalibrationSession.Apply(Profile.Default, c.Left, null, false, true).Left;
+        True(s.Rim is { Push: not null, Margin: StickRim.PushMargin, Full: true }, "measured"); var old = s with { Rim = s.Rim! with { Push = null } }; double m = 1;
+        for (int deg = 0; deg < 360; deg += 3)
+        {
+            double a = deg * Math.PI / 180, r = Egg(a) * soft; double Out(Stick k, double q) { var o = Engine.Apply(new(q * Math.Cos(a), q * Math.Sin(a)), k); return Math.Sqrt(o.X * o.X + o.Y * o.Y); }
+            worstNew = Math.Min(worstNew, Out(s, r)); worstOld = Math.Min(worstOld, Out(old, r)); m = Math.Min(m, Out(s, r * .985)); dead = Math.Max(dead, 1 - r / Egg(a));
+        }
+        True(m < 1, "the travel is not cut early");
+    }
+    True(worstNew > .999, "a usual push reaches the edge everywhere: " + worstNew); True(worstOld < .985, "it did not with the outline of the turns alone: " + worstOld);
+});
+Test("a push that did not reach the stop is left aside; too few of them change nothing", () =>
+{
+    var c = WithPushes(Egg, d => d is 1 or 5 ? .8 : .98, 3); True(c.Left!.Rim!.Push is { } q && q.Min() > .965 && q.Max() <= 1, "two short ones ignored");
+    c = WithPushes(Egg, d => d < 5 ? .8 : .98, 3); True(c.Left!.Rim is { Push: null, Margin: StickRim.NewMargin }, "three good ones are not enough");
+    var rim = WithPushes(Egg, _ => .98, 4).Left!.Rim!; var back = Json.Deserialize<StickRim>(Json.Serialize(rim))!; True(back == rim && back.Valid && back.GetHashCode() == rim.GetHashCode(), "saved and read back"); True(rim != rim with { Push = null });
+    True(Json.Deserialize<StickRim>(Json.Serialize(rim with { Push = null }))!.Push == null && !(rim with { Push = [1, 1] }).Valid);
+    True(c.Left.AroundZero().Rim != null);
+});
+Console.WriteLine("Filters");
+Test("tremble filter: a still stick does not move, a moving one goes through at once and unchanged", () =>
+{
+    var rnd = new Random(1); double N() => (rnd.NextDouble() - .5) * 2 * .002; var f = new StickFilter(true, StickFilter.Recommended(.0028)); True(Near(f.Threshold, .0045, .0005), "threshold " + f.Threshold);
+    foreach (var at in new[] { default, new Vec(.4, -.3), new Vec(.7, .69) })
+    {
+        var run = new StickFilterRun(); double t = 0; var seen = new HashSet<Vec>(); for (int i = 0; i < 3000; i++) { var o = run.Feed(t += .001, new(at.X + N(), at.Y + N()), f, default); if (i > 100) seen.Add(o); }
+        True(seen.Count == 1 && CenterReturns.Dist(seen.First(), at) < .001, $"{seen.Count} positions at {at}");
+    }
+    var r = new StickFilterRun(); double now = 0; for (int i = 0; i < 200; i++) r.Feed(now += .001, new(N(), N()), f, default);
+    int late = 0; for (int i = 1; i <= 500; i++) { var v = new Vec(i * .002, 0); var o = r.Feed(now += .001, v, f, default); if (i > 3 && o != v) late++; } True(late == 0, "a push: " + late);
+    double worst = 0; for (int i = 0; i < 4000; i++) { var v = new Vec(1 - i * .0002, 0); worst = Math.Max(worst, CenterReturns.Dist(r.Feed(now += .001, v, f, default), v)); } True(worst <= f.Threshold + 1e-9, "slow movement: never further than the threshold, " + worst);
+    True(StickFilter.Recommended(.0003) == 0 && StickFilter.Recommended(.5) == StickFilter.MostThreshold && !new StickFilter(true, 0).On && !new StickFilter(Snap: true).On && new StickFilter(Snap: true, Peak: .1).On);
+});
+// a spring let go from the edge: goes past the centre and settles
+static IEnumerable<(double T, Vec V)> LetGo(double deg, double damping, double hz = 1000, double seconds = .3, double w = 180)
+{
+    double a = deg * Math.PI / 180, wd = w * Math.Sqrt(1 - damping * damping); for (int i = 0; i < 30; i++) yield return (i / hz - 30 / hz, new(Math.Cos(a), Math.Sin(a)));
+    for (int i = 0; i < seconds * hz; i++) { double t = i / hz, x = Math.Exp(-damping * w * t) * (Math.Cos(wd * t) + damping / Math.Sqrt(1 - damping * damping) * Math.Sin(wd * t)); yield return (t, new(x * Math.Cos(a), x * Math.Sin(a))); }
+}
+Test("rebound: measured, then blocked after a release, and never a real movement to the other side", () =>
+{
+    var cap = new SnapCapture(); cap.Begin(default, .001); double t0 = 0; for (int k = 0; k < 2; k++) for (int d = 0; d < 4; d++) { foreach (var (t, v) in LetGo(d * 90, .5)) cap.Feed(t0 + t, v); t0 += 1; }
+    True(cap.Complete && Near(cap.Peak, .163, .01) && cap.PeakMs is > 5 and < 60, $"peak {cap.Peak}, {cap.PeakMs} ms, {cap.Count}"); var f = new StickFilter(Snap: true, Peak: cap.Peak, PeakMs: cap.PeakMs); True(f.Valid && f.On);
+    var run = new StickFilterRun(); double back = 0, raw = 0; foreach (var (t, v) in LetGo(0, .5)) { back = Math.Min(back, run.Feed(t, v, f, default).X); raw = Math.Min(raw, v.X); } True(back > -.01 && raw < -.15, $"{back} against {raw}");
+    run = new(); int late = 0; double x = 1, now = 5; for (int i = 0; i < 60; i++) { x = Math.Max(-1, x - .04); var v = new Vec(x, 0); var o = run.Feed(now += .001, v, f, default); if (x < -f.SnapLimit && o != v) late++; } True(late == 0, "a real move to the other side");
+    run = new(); bool any = false; for (double q = 1; q > -.3; q -= .002) any |= run.Feed(now += .001, new(q, 0), f, default).X != q; True(!any, "a slow move through the centre is untouched");
+    run = new(); foreach (var (t, v) in LetGo(0, .5, seconds: .02)) run.Feed(10 + t, v, f, default); run.Feed(10.3, new(.05, 0), f, default); True(!run.Busy && run.Feed(10.301, new(-.05, 0), f, default).X == -.05, "the block ends by itself");
+    cap.Begin(default, .001); double u = 0; for (double q = 1; q >= 0; q -= .002) cap.Feed(u += .001, new(q, 0)); True(cap.Count == 0 && cap.TooSlow, "accompanied by the thumb: refused");
+    foreach (var (t, v) in LetGo(90, .999)) cap.Feed(u + 1 + t, v); foreach (var (t, v) in LetGo(90, .999)) cap.Feed(u + 2 + t, v); True(cap.Counts[1] == 2 && cap.Peak < .01, "no rebound: zero, " + cap.Peak);
+});
+Test("filters are kept with the calibration, whatever is applied over it", () =>
+{
+    var cal = new PadCal(new(new(), new(), Tremble: .002, Filter: new(true, .003)), new()); True(cal.Valid && !cal.IsEmpty && Json.Deserialize<PadCal>(Json.Serialize(cal)) == cal); True(!(cal with { Left = cal.Left with { Filter = new(true, .5) } }).Valid);
+    True(Json.Deserialize<PadCal>("""{"Left":{"X":{"Min":-1,"Center":0,"Max":1}},"Right":{}}""") is { Valid: true, Left: { Filter: null, Tremble: null } }, "one saved by an earlier version");
+});
+Console.WriteLine("Changing profile");
+Test("shortcut: Select goes through, only the direction is hidden, until it is released", () =>
+{
+    const uint Sel = 1u << 4, Up = 1u << 11, Left = 1u << 13, A = 1; var map = new ShortcutMap(new SwitchSettings().WithShortcut(11, "user:Boost").WithShortcut(12, "preset:native")); var g = new ShortcutGate();
+    True(g.Feed(Up, map, out int hit) == Up && hit < 0, "alone: goes to the game"); True(g.Feed(Up | Sel, map, out hit) == (Up | Sel) && hit < 0, "already held before Select: not a shortcut"); g.Feed(0, map, out _);
+    True(g.Feed(Sel, map, out hit) == Sel && hit < 0); True(g.Feed(Sel | Up | A, map, out hit) == (Sel | A) && hit == 11 && map.Profile(hit) == "user:Boost", "at once"); True(g.Feed(Sel | Up, map, out hit) == Sel && hit < 0, "once only");
+    True(g.Feed(Up, map, out hit) == 0 && hit < 0, "Select released first: still hidden"); True(g.Feed(0, map, out _) == 0 && g.Feed(Up, map, out hit) == Up && hit < 0, "back to normal"); g.Feed(0, map, out _);
+    True(g.Feed(Sel | Left, map, out hit) == (Sel | Left) && hit < 0, "a direction without a profile is not hidden"); g.Feed(0, map, out _); True(g.Feed(Sel | Up, map, out hit) == Sel && hit == 11, "both in the same reading");
+    var none = new ShortcutGate(); True(none.Feed(Sel | Up, ShortcutMap.Empty, out hit) == (Sel | Up) && hit < 0);
+    var s = new SwitchSettings().WithShortcut(11, "a").WithShortcut(12, "a"); True(s.Shortcuts is [{ Button: 12 }], "one combination per profile"); s = s.WithShortcut(12, "b"); True(s.Shortcuts is [{ Button: 12, Profile: "b" }]); True(s.WithShortcut(12, "").Shortcuts.Count == 0);
+    True(new ShortcutMap(new SwitchSettings { Shortcuts = [new(4, "x")] }).Buttons == 0 && new ShortcutMap(new SwitchSettings { Modifier = 99, Shortcuts = [new(1, "x")] }).Buttons == 0, "impossible ones ignored");
+});
+Test("profile by game: loaded when it comes to the front, usual one back when it closes", () =>
+{
+    var rules = new SwitchSettings().WithGame("RocketLeague.exe", "user:RL").WithGame("fifa.exe", "user:Fifa").GameList; var w = new GameWatch("", "");
+    True(w.Step(rules, "chrome.exe", false, "user:Desk") == null); True(w.Step(rules, "rocketleague.EXE", true, "user:Desk") == "user:RL" && w.Usual == "user:Desk"); True(w.Step(rules, "RocketLeague.exe", true, "user:RL") == null, "once");
+    True(w.Step(rules, "discord.exe", true, "user:RL") == null && w.Step(rules, "RocketLeague.exe", true, "user:Hand") == null, "Alt+Tab, then a profile chosen by hand: left alone");
+    True(w.Step(rules, "fifa.exe", true, "user:Hand") == "user:Fifa" && w.Usual == "user:Desk", "a second game: the usual profile is still the first one"); True(w.Step(rules, "explorer.exe", false, "user:Fifa") == "user:Desk" && w.Game == "", "closed");
+    True(w.Step(rules, "fifa.exe", true, "user:Desk") == "user:Fifa"); True(w.Step(rules, "RocketLeague.exe", false, "user:Fifa") == "user:RL" && w.Usual == "user:Desk", "one closes, another in front"); True(w.Stop() == "user:Desk" && w.Stop() == null);
+    True(new GameWatch("RocketLeague.exe", "user:Desk").Step(rules, "explorer.exe", false, "user:RL") == "user:Desk", "ProInput was closed meanwhile"); True(new GameWatch("", "").Step([], "x.exe", false, "a") == null);
+});
+Test("settings: the new parts survive a round trip and are absent from old files", () =>
+{
+    var s = new AppSettings { Switch = new SwitchSettings { Modifier = 6, Games = true }.WithShortcut(11, "user:A").WithGame("a.exe", "user:B"), General = new() { SetupPending = true, RestartAskedAtBoot = new DateTime(2026, 12, 25, 8, 0, 0, DateTimeKind.Utc) } }; var b = Json.Deserialize<AppSettings>(s.ToJson())!;
+    True(b.Switch is { Modifier: 6, Games: true, Shortcuts: [{ Button: 11, Profile: "user:A" }], GameList: [{ Exe: "a.exe" }] } && b.General.SetupPending && b.General.RestartAskedAtBoot == s.General.RestartAskedAtBoot); True(Json.Deserialize<AppSettings>("{}")!.Switch.Shortcuts.Count == 0);
+});
+Console.WriteLine("Share codes");
+Test("a profile comes back exactly, without calibration nor rates", () =>
+{
+    var mine = new Profile(new Stick(Shape: Inner.Axial, Gate: Outer.SquircleSquare, Dead: .07, Anti: .06, OuterDead: .01, GainX: 1.25, Bits: 8, X: new(-.9, .1, .95), CurveType: CurveKind.Sine, SineAmount: -.25, CurveSmooth: 1, Rim: new([.. Enumerable.Repeat(1.0, 72)])), new Stick(Bypass: true), 500, 8000);
+    foreach (var (name, p) in Presets.All.Select(x => (x.Id, x.Profile)).Append(("Mécanique + précis ★", mine)))
+    {
+        string code = ShareCode.Make(name, p); var (f, err) = ShareCode.Read(code); True(err == ShareError.None && f != null, name + ": " + err); var want = ProfileRules.Upgrade(p) with { OutputHz = 0, ReadHz = ReadRate.DefaultHz, LeftTrigger = p.LT, RightTrigger = p.RT };
+        True(f!.Settings == want && f.Name == name, name); True(code.Length < 200 && code.Skip(9).All(c => char.IsAsciiLetterUpper(c) || char.IsDigit(c)), code.Length + " characters");
+        True(ShareCode.Read("Voilà mon profil :\n> " + code.ToLowerInvariant()[..40] + "\n " + code[40..] + "\nbon jeu !").Profile?.Settings == want, "inside a message, in lower case, cut in two");
+        for (int cut = 9; cut < code.Length - 1; cut += 7) True(ShareCode.Read(code[..cut]).Error == ShareError.Incomplete, "cut at " + cut);
+    }
+});
+Test("a damaged, foreign or newer code is refused with its own reason", () =>
+{
+    string code = ShareCode.Make("A", Presets.All[2].Profile); int bad = 0; for (int i = 9; i < code.Length; i++) { var c = code.ToCharArray(); c[i] = c[i] == '7' ? '8' : '7'; if (ShareCode.Read(new string(c)).Error == ShareError.None) bad++; } True(bad <= 1, bad + " changes not seen");      // the last character may only hold padding
+    True(ShareCode.Read("hello").Error == ShareError.NotACode && ShareCode.Read(null).Error == ShareError.NotACode && ShareCode.Read("PROINPUT-").Error == ShareError.Incomplete); True(ShareCode.Read("PROINPUT-0G" + code[11..]).Error is ShareError.Newer, "version 2: " + ShareCode.Read("PROINPUT-0G" + code[11..]).Error);
+    var rnd = new Random(1); for (int i = 0; i < 3000; i++) ShareCode.Read("PROINPUT-04" + new string([.. Enumerable.Range(0, rnd.Next(120)).Select(_ => "0123456789ABCDEFGHJKMNPQRSTVWXYZ"[rnd.Next(32)])]));
+});
+Console.WriteLine("Stick health");
+static HealthSession Health(double noise, double loose, double reach, double hole, double damping, double steady = 0)
+{
+    var rnd = new Random(7); var h = new HealthSession(); double now = 0; Vec Pad(Vec v) { double N() => noise == 0 ? 0 : (rnd.NextDouble() - .5) * 2 * noise; double Q(double x) => Math.Abs(x) < steady ? 0 : hole > 0 && Math.Abs(x) > .4 && Math.Abs(x) < .4 + hole ? Math.Sign(x) * .4 : x; return new(Q(v.X) + N(), Q(v.Y) + N()); }
+    void Feed(double t, Vec v) { now = t; h.Feed(t, Pad(v), Pad(v)); }
+    h.Start(0); while (h.Phase == HealthPhase.Rest) Feed(now + .004, default);
+    for (int d = 0; d < 8; d++) { double a = d * Math.PI / 4; PushOut(Feed, now, d * 45, default, reach, new(loose * Math.Cos(a), loose * Math.Sin(a)), rnd, 0); }
+    for (double a = 0; h.Phase == HealthPhase.Range; a += .03) Feed(now + .004, new(reach * Math.Cos(a), reach * Math.Sin(a)));
+    for (int d = 0; d < 4 && h.Phase == HealthPhase.Sweep; d++) { double a = d * Math.PI / 2; for (int i = 0; i < 100; i++) Feed(now + .004, default); for (double r = 0; r < reach; r += .0025) Feed(now + .004, new(r * Math.Cos(a), r * Math.Sin(a))); for (double r = reach; r > 0; r -= .01) Feed(now + .004, new(r * Math.Cos(a), r * Math.Sin(a))); }
+    for (int d = 0; d < 8 && h.Phase == HealthPhase.Release; d++) { double t0 = now + .5; foreach (var (t, v) in LetGo(d * 90, damping)) if (h.Phase == HealthPhase.Release) Feed(t0 + t, new(v.X * reach, v.Y * reach)); }
+    return h;
+}
+Test("a good stick is good everywhere; each fault shows in its own line", () =>
+{
+    HealthLevel[] L(StickHealth h) => [.. StickHealth.Measures.Select(m => h.LevelOf(m.Id))];
+    var ok = Health(.001, .01, 1, 0, .85); True(ok.Phase == HealthPhase.Done, "phase " + ok.Phase); True(L(ok.Result[0]).All(l => l == HealthLevel.Good), ok.Result[0].ToString()); True(ok.Result.Length == 2);
+    StickHealth One(string id, HealthSession h) { True(h.Phase == HealthPhase.Done, id + ": " + h.Phase); True(h.Result[1].LevelOf(id) != HealthLevel.Good, id + ": " + h.Result[1]); return h.Result[1]; }
+    One("noise", Health(.012, .01, 1, 0, .85)); One("return", Health(.001, .06, 1, 0, .85)); One("reach", Health(.001, .01, .92, 0, .85)); var j = One("jump", Health(.001, .01, 1, .06, .85)); True(Near(j.Jump, .06, .015), j.ToString()); One("rebound", Health(.001, .01, 1, 0, .5));
+    var f = One("firststep", Health(0, 0, 1, 0, .85, steady: .05)); True(Near(f.FirstStep, .05, .006) && f.LevelOf("jump") == HealthLevel.Good, f.ToString());
+});
+Test("touched during the rest: starts again; history kept by pad, newest first", () =>
+{
+    var h = new HealthSession(); h.Start(0); for (int i = 0; i < 2100; i++) h.Feed(i * .004, new(i == 900 ? .5 : 0, 0), default); True(h.Phase == HealthPhase.Rest && h.Moved && h.Progress(8.4) < .1, h.Phase + " " + h.Progress(8.4));
+    var s = new StickHealth(0, 0, 1, 0, 0, 0); var y = new HealthHistory(); for (int i = 0; i < 70; i++) y = y.Add(new(new DateTime(2026, 1, 1).AddDays(i), i % 2 == 0 ? "a" : "b", "Pad", s, s)); True(y.Records.Count == HealthHistory.Most && y.Of("a").First().Date > y.Of("a").Last().Date);
+    var path = Path.Combine(Path.GetTempPath(), "proinput-health-" + Environment.ProcessId + ".json"); try { True(y.SaveTo(path) == null && HealthHistory.Load(path).Records.Count == 60); File.WriteAllText(path, "{"); True(HealthHistory.Load(path).Records.Count == 0); } finally { File.Delete(path); } True(HealthHistory.Load(path).Records.Count == 0);
+});
+Console.WriteLine("First installation");
+Test("the assistant opens at the right step", () =>
+{
+    True(SetupFlow.Next(false, false, false, false) == SetupStep.Install && SetupFlow.Next(true, false, false, false) == SetupStep.Install && SetupFlow.Next(false, true, true, false) == SetupStep.Install, "both are needed");
+    True(SetupFlow.Next(true, true, false, false) == SetupStep.Restart && SetupFlow.Next(true, true, true, true) == SetupStep.Restart && SetupFlow.Next(true, true, true, false) == SetupStep.Pad); True(SetupFlow.Complete(true, true, true, false) && !SetupFlow.Complete(true, true, false, false));
+    var now = new DateTime(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc); var boot = SetupFlow.Boot(now, 3600_000); True(boot.Hour == 11 && SetupFlow.StillPending(boot, SetupFlow.Boot(now.AddHours(2).AddSeconds(20), 3 * 3600_000)) && !SetupFlow.StillPending(boot, SetupFlow.Boot(now.AddHours(2), 60_000)) && !SetupFlow.StillPending(null, boot));
+});
+
 Console.WriteLine($"\n{passed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;

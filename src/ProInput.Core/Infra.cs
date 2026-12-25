@@ -15,6 +15,10 @@ public static class AppPaths
     public static string CurrentFile => Path.Combine(Root, "current.json");
     /// <summary>Named stick calibrations, one per pad, apart from the profiles.</summary>
     public static string CalibrationsFile => Path.Combine(Root, "calibrations.json");
+    /// <summary>Results of the stick health test.</summary>
+    public static string HealthFile => Path.Combine(Root, "health.json");
+    /// <summary>Profiles with unsaved changes, set aside while another one is in use.</summary>
+    public static string AsideFile => Path.Combine(Root, "aside.json");
     public static string SettingsFile => Path.Combine(Root, "settings.json");
     public static string HidHideOwnedFile => Path.Combine(Root, "hidhide-owned.json");
     public static string JournalFile => Path.Combine(Root, "session-journal.json");
@@ -84,6 +88,10 @@ public sealed record GeneralSettings
     public bool TrayHintShown { get; init; } = false;
     public bool FirstRunDone { get; init; } = false;
     public bool AcceptedDriverNotice { get; init; } = false;
+    /// <summary>The installation assistant was started and not finished: it opens again at the right step.</summary>
+    public bool SetupPending { get; init; } = false;
+    /// <summary>When Windows had started at the moment an installer asked for a restart (null = none asked for).</summary>
+    public DateTime? RestartAskedAtBoot { get; init; }
 }
 
 /// <summary>The physical pad: which one, how it is read.</summary>
@@ -170,6 +178,7 @@ public sealed record AppSettings
     public DiagnosticsSettings Diagnostics { get; init; } = new();
     public DisplaySettings Display { get; init; } = new();
     public UpdateSettings Updates { get; init; } = new();
+    public SwitchSettings Switch { get; init; } = new();
 
     // ---- flat shortcuts (never written to the file) ----
     [LegacyFlat] public string Language { get => General.Language; init => General = General with { Language = value }; }

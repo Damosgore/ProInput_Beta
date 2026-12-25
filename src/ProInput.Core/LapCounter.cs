@@ -35,21 +35,23 @@ public sealed class LapCounter
 public sealed class StickTap
 {
     const int Size = 1 << 13;
-    readonly (Vec L, Vec R)[] buf = new (Vec, Vec)[Size]; int head, tail; volatile bool on;
+    readonly (Vec L, Vec R, long T)[] buf = new (Vec, Vec, long)[Size]; int head, tail; volatile bool on;
 
     /// <summary>Reader: starts (dropping what is left from before) or stops the recording.</summary>
     public bool On { get => on; set { if (value && !on) Volatile.Write(ref tail, Volatile.Read(ref head)); on = value; } }
 
-    public void Write(Vec l, Vec r)
+    /// <summary><paramref name="time"/>: when it was read, in Stopwatch ticks.</summary>
+    public void Write(Vec l, Vec r, long time = 0)
     {
         if (!on) return;
         int h = head; if (h - Volatile.Read(ref tail) >= Size) return;
-        buf[h & (Size - 1)] = (l, r); Volatile.Write(ref head, h + 1);
+        buf[h & (Size - 1)] = (l, r, time); Volatile.Write(ref head, h + 1);
     }
 
-    public bool TryRead(out Vec l, out Vec r)
+    public bool TryRead(out Vec l, out Vec r) => TryRead(out l, out r, out _);
+    public bool TryRead(out Vec l, out Vec r, out long time)
     {
-        int t = tail; if (t == Volatile.Read(ref head)) { l = r = default; return false; }
-        (l, r) = buf[t & (Size - 1)]; Volatile.Write(ref tail, t + 1); return true;
+        int t = tail; if (t == Volatile.Read(ref head)) { l = r = default; time = 0; return false; }
+        (l, r, time) = buf[t & (Size - 1)]; Volatile.Write(ref tail, t + 1); return true;
     }
 }

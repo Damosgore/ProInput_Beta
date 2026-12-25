@@ -6,22 +6,45 @@ namespace ProInput;
 /// <param name="Full">How the circle is made. True: the whole travel of each direction is scaled so that it ends at 100 % on the physical stop, with no dead travel at the end.
 /// False (the only way before 0.14.1, hence the value of a calibration that does not say): the inside is left as it is, what goes beyond 100 % is cut, which leaves dead travel there.</param>
 /// <param name="Clipped">The pad stops its axes by itself before the stick touches its stop (see IsClipped).</param>
+/// <param name="Push">How far an ordinary push goes compared with the outline drawn while leaning on the stop (0.98 = 2 % less), for each of the same directions. Null = not measured.</param>
 /// <param name="Margin">How long before the measured outline 100 % is reached (0.02 = 2 %), so that a push softer than those of the calibration still gives it. 1 % before 0.14.2.</param>
-public sealed record StickRim(double[] Radii, bool On = true, bool Full = false, bool Clipped = false, double Margin = .01)
+public sealed record StickRim(double[] Radii, bool On = true, bool Full = false, bool Clipped = false, double Margin = .01, double[]? Push = null)
 {
     public const int Count = 72;      // one radius every 5°, linear in between
     /// <summary>Margins offered, and the one of a new calibration. The outline keeps the farthest reading of three turns, made while leaning on the stop: a usual push reads a little less.</summary>
-    public const double NewMargin = .02, MostMargin = .08;
+    public const double NewMargin = .02, PushMargin = .01, MostMargin = .08;
 
-    public bool Equals(StickRim? o) => o is not null && On == o.On && Full == o.Full && Clipped == o.Clipped && Margin == o.Margin && (ReferenceEquals(Radii, o.Radii) || Radii.AsSpan().SequenceEqual(o.Radii));
+    public bool Equals(StickRim? o) => o is not null && On == o.On && Full == o.Full && Clipped == o.Clipped && Margin == o.Margin && Same(Radii, o.Radii) && Same(Push, o.Push);
+    static bool Same(double[]? a, double[]? b) => ReferenceEquals(a, b) || a != null && b != null && a.AsSpan().SequenceEqual(b);
     public override int GetHashCode() => HashCode.Combine(On, Full, Clipped, Margin, Radii.Length, Radii.Length > 0 ? Radii[0] : 0);
 
-    /// <summary>Measured radius in the direction of (x, y).</summary>
+    /// <summary>Where the travel ends in the direction of (x, y): the measured outline, brought back to an ordinary push when that was measured too.</summary>
     public double At(double x, double y)
     {
         double p = Math.Atan2(y, x) / (2 * Math.PI) * Count; if (p < 0) p += Count;
         int i = (int)p; double f = p - i; if (i >= Count) { i = 0; f = 0; }
-        return Radii[i] + (Radii[i + 1 == Count ? 0 : i + 1] - Radii[i]) * f;
+        int j = i + 1 == Count ? 0 : i + 1; double r = Radii[i] + (Radii[j] - Radii[i]) * f;
+        return Push is { } q ? r * (q[i] + (q[j] - q[i]) * f) : r;
+    }
+
+    /// <summary>The turns give the shape of the outline, but leaning on the stop reads farther than playing does. These pushes (calibrated coordinates) say by how much. One that stopped well
+    /// short of the outline did not reach the stop: left aside. Fewer than half of the eight: the outline is kept as it is, with the wider margin.</summary>
+    public StickRim WithPushes(IEnumerable<Vec> pushes)
+    {
+        var bare = this with { Push = null }; var kept = new List<(double A, double K)>();
+        foreach (var v in pushes)
+        {
+            double r = Math.Sqrt(v.X * v.X + v.Y * v.Y), k = r / bare.At(v.X, v.Y); if (!double.IsFinite(k) || k < .92) continue;
+            double a = Math.Atan2(v.Y, v.X) / (2 * Math.PI) * Count; kept.Add((a < 0 ? a + Count : a, Math.Min(1, k)));
+        }
+        if (kept.Count < 4) return bare;
+        kept.Sort(); var q = new double[Count];
+        for (int i = 0; i < Count; i++)
+        {
+            int n = kept.FindIndex(e => e.A >= i); var hi = n >= 0 ? kept[n] : (A: kept[0].A + Count, kept[0].K); var lo = n > 0 ? kept[n - 1] : (A: kept[^1].A - (n == 0 ? Count : 0), kept[^1].K);
+            double gap = hi.A - lo.A; q[i] = Math.Round(gap < 1e-9 ? hi.K : lo.K + (hi.K - lo.K) * (i - lo.A) / gap, 5);
+        }
+        return bare with { Push = q, Margin = PushMargin };
     }
 
     /// <summary>The same outline, used this way. <paramref name="x"/>, <paramref name="y"/>: the range calibration it goes with.</summary>
@@ -41,7 +64,8 @@ public sealed record StickRim(double[] Radii, bool On = true, bool Full = false,
     [JsonIgnore] public double Error => Radii.Average(r => Math.Abs(r - 1));
     [JsonIgnore] public double Min => Radii.Min();
     [JsonIgnore] public double Max => Radii.Max();
-    [JsonIgnore] public bool Valid => Radii is { Length: Count } && Margin is >= 0 and <= MostMargin && Radii.All(r => double.IsFinite(r) && r is >= .6 and <= 1.5);
+    [JsonIgnore] public bool Valid => Radii is { Length: Count } && Margin is >= 0 and <= MostMargin && Radii.All(r => double.IsFinite(r) && r is >= .6 and <= 1.5)
+        && (Push == null || Push.Length == Count && Push.All(k => k is >= .9 and <= 1));
 
     /// <summary>Builds the outline from the outermost positions met in each direction (calibrated coordinates). Null when a part of the turn is missing or makes no sense.</summary>
     public static StickRim? From(IEnumerable<Vec> outermost)
