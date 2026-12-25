@@ -32,7 +32,11 @@ internal static class GhostCheck
         try
         {
             AppPaths.Root = Path.Combine(Path.GetTempPath(), "proinput-ghosts-" + Environment.ProcessId); AppPaths.EnsureAll(); Log.Init(AppPaths.Logs);
-            string[] kinds = [VirtualPads.Xbox360.ProfileId, VirtualPads.Xbox360.ProfileId, VirtualPads.DualShock4.ProfileId];
+            string ds4 = VirtualPads.DualShock4.ProfileId, xbox = VirtualPads.Xbox360.ProfileId; string[] kinds = [ds4, ds4, VirtualPads.All.First(v => !v.XInput && v.ProfileId != ds4).ProfileId];
+            // a Windows Server without the Xbox driver refuses the virtual Xbox pad (problem code 19): what is left of the attempt is then part of the test
+            bool xboxWorks = true; try { using var x = Start(xbox); x.Kill(); x.WaitForExit(); } catch (InvalidOperationException e) { xboxWorks = false; Say("NOTE    no virtual Xbox pad on this machine: " + e.Message); }
+            Thread.Sleep(3000); Say("        after the Xbox try: " + List()); Bridge.RemoveLeftovers(); if (xboxWorks) kinds = [xbox, xbox, ds4];
+            Check(DevNode.VirtualPads().Count == 0, "clean start");
             var other = Start(kinds); Check(DevNode.VirtualPads().Count == 3, "three virtual pads of a running program");
             Bridge.RemoveLeftovers(); Check(DevNode.VirtualPads().Count == 3 && Bridge.OtherOwner != "", $"still there while that program runs ({Bridge.OtherOwner})");
             other.Kill(); other.WaitForExit(); Thread.Sleep(3000); Say("        after the program was killed: " + List());
@@ -40,7 +44,7 @@ internal static class GhostCheck
             HMContext.RemoveAllVirtualControllers(HMCleanupScope.Orphaned, preserveInstall: true); int stay = DevNode.VirtualPads().Count; Say($"        left by the driver's own cleanup ({stay}): {List()}");
             if (stay == 0) Say("NOTE    the driver's own cleanup was enough here, the case of the reports is not reproduced");
             var sw = Stopwatch.StartNew(); int left = Bridge.RemoveLeftovers(); Check(left == 0 && DevNode.VirtualPads().Count == 0, $"after ProInput's cleanup, {sw.ElapsedMilliseconds} ms");
-            using (var again = Start(VirtualPads.Xbox360.ProfileId)) { Check(DevNode.VirtualPads().Count == 1, "a new virtual pad still starts afterwards"); again.Kill(); again.WaitForExit(); }
+            using (var again = Start(kinds[0])) { Check(DevNode.VirtualPads().Count == 1, "a new virtual pad still starts afterwards"); again.Kill(); again.WaitForExit(); }
             Thread.Sleep(3000); Bridge.RemoveLeftovers(); Check(DevNode.VirtualPads().Count == 0, "removed after a crash");
         }
         catch (Exception e) { problems++; Say("PROBLEM stopped: " + e); }
