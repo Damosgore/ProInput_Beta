@@ -88,21 +88,23 @@ jobs:
           Stop-Process -Name ProInput -Force
 
       - name: Keep the installer (Actions > this run > Artifacts)
+        continue-on-error: true      # the storage of artifacts is limited; the releases do not need it
         uses: actions/upload-artifact@v6
         with:
           name: ProInput-${{ env.APP_VERSION }}-${{ github.run_number }}
           path: |
             dist/ProInput-Setup-*.exe
             dist/SHA256SUMS.txt
-          retention-days: 30
+          retention-days: 5
 
-      - name: Keep the pictures of the interface (Actions > this run > Artifacts)
-        if: always() && hashFiles('dist/ui/result.txt') != ''
+      - name: Keep the pictures of the interface when something failed (Actions > this run > Artifacts)
+        if: failure() && hashFiles('dist/ui/result.txt') != ''
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: Interface-${{ env.APP_VERSION }}-${{ github.run_number }}
           path: dist/ui
-          retention-days: 14
+          retention-days: 5
 
       - name: Release already published?
         id: rel
