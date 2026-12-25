@@ -41,6 +41,8 @@ internal static class GhostCheck
             Bridge.RemoveLeftovers(); Check(DevNode.VirtualPads().Count == 3 && Bridge.OtherOwner != "", $"still there while that program runs ({Bridge.OtherOwner})");
             other.Kill(); other.WaitForExit(); Thread.Sleep(3000); Say("        after the program was killed: " + List());
             Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\HIDMaestroOwners", false);      // what is lost when the PC restarts
+            foreach (var id in DevNode.Present("ROOT").Where(i => i.Contains(@"\HM_"))) using (var r = Process.Start(new ProcessStartInfo("pnputil.exe", ["/restart-device", id]) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!) { string o = r.StandardOutput.ReadToEnd(); r.WaitForExit(); Say($"        restart {id}: {r.ExitCode} {o.ReplaceLineEndings(" ").Trim()}"); }
+            Thread.Sleep(3000); Say("        after their restart: " + List());
             HMContext.RemoveAllVirtualControllers(HMCleanupScope.Orphaned, preserveInstall: true); int stay = DevNode.VirtualPads().Count; Say($"        left by the driver's own cleanup ({stay}): {List()}");
             if (stay == 0) Say("NOTE    the driver's own cleanup was enough here, the case of the reports is not reproduced");
             var sw = Stopwatch.StartNew(); int left = Bridge.RemoveLeftovers(); Check(left == 0 && DevNode.VirtualPads().Count == 0, $"after ProInput's cleanup, {sw.ElapsedMilliseconds} ms");
