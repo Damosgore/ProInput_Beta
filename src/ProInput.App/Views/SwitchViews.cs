@@ -1,8 +1,5 @@
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
-using System.Windows.Threading;
 namespace ProInput;
 
 /// <summary>Profiles page: the shortcuts of the pad and the profile of each game.</summary>
@@ -82,29 +79,6 @@ internal sealed class SwitchCards : StackPanel
     {
         if (program.SelectedItem is not string exe || programProfile.SelectedItem is not Item p) return;
         Save(x => x.WithGame(exe, p.Id)); Refill();
-    }
-}
-
-/// <summary>The name of the profile just loaded, over the other windows for a moment. It never takes the focus nor the mouse. A game in exclusive full screen hides it.</summary>
-internal sealed class ProfileFlash : Window
-{
-    [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr h, int index);
-    [DllImport("user32.dll")] static extern int SetWindowLongW(IntPtr h, int index, int value);
-    static ProfileFlash? shown; readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1.4) };
-
-    public static void Say(string text, bool good = true)
-    {
-        shown?.Close();
-        try { shown = new ProfileFlash(text, good); shown.Show(); } catch (Exception e) { Log.Handled("Showing the profile's name", e); shown = null; }
-    }
-
-    ProfileFlash(string text, bool good)
-    {
-        WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = System.Windows.Media.Brushes.Transparent; ShowInTaskbar = false; ShowActivated = false; Topmost = true; Focusable = false; IsHitTestVisible = false; SizeToContent = SizeToContent.WidthAndHeight; WindowStartupLocation = WindowStartupLocation.Manual;
-        Content = new Border { Background = Ui.Panel, BorderBrush = good ? Ui.Accent : Ui.Warn, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(10), Padding = new Thickness(22, 12, 22, 12), Child = Ui.Label(text, 18, true, null, false), LayoutTransform = Ui.ZoomTransform };
-        Loaded += (_, _) => { var a = SystemParameters.WorkArea; Left = a.Left + (a.Width - ActualWidth) / 2; Top = a.Top + 40; };
-        SourceInitialized += (_, _) => { var h = new WindowInteropHelper(this).Handle; SetWindowLongW(h, -20, GetWindowLongW(h, -20) | 0x08000000 | 0x80 | 0x20); };      // no activation, not in Alt+Tab, clicks go through
-        timer.Tick += (_, _) => Close(); Closed += (_, _) => { timer.Stop(); if (shown == this) shown = null; }; timer.Start();
     }
 }
 

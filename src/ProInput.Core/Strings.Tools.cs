@@ -71,7 +71,7 @@ public static partial class Strings
         ("sw.gone", "(supprimé)", "(deleted)"),
         ("sw.rumble", "Vibration courte pour confirmer", "Short vibration to confirm"),
         ("sw.taken", "Ce bouton est déjà utilisé par un autre raccourci.", "This button is already used by another shortcut."),
-        ("sw.note", "Le bouton tenu est envoyé au jeu normalement. Seule la direction pressée pendant ce temps lui est cachée. Le nom du profil s'affiche à l'écran, sauf en plein écran exclusif. Des réglages non enregistrés sont mis de côté et reviennent avec leur profil.", "The held button is sent to the game as usual. Only the direction pressed meanwhile is hidden from it. The profile's name is shown on screen, except in exclusive full screen. Unsaved settings are set aside and come back with their profile."),
+        ("sw.note", "Le bouton tenu est envoyé au jeu normalement. Seule la direction pressée pendant ce temps lui est cachée. Des réglages non enregistrés sont mis de côté et reviennent avec leur profil.", "The held button is sent to the game as usual. Only the direction pressed meanwhile is hidden from it. Unsaved settings are set aside and come back with their profile."),
         ("sw.missing", "Profil introuvable : {0}", "Profile not found: {0}"),
         ("gm.title", "Un profil par jeu", "A profile for each game"),
         ("gm.on", "Changer de profil avec le jeu", "Change profile with the game"),

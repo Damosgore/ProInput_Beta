@@ -58,7 +58,7 @@ internal sealed class MainWindow : Window
     void SwitchProfile(string id, bool fromPad)
     {
         if (closing) return;
-        bool ok = session.SwitchTo(id); string name = Session.NameOf(id); ProfileFlash.Say(ok ? name : Loc.T("sw.missing", name), ok); if (!ok) return;
+        bool ok = session.SwitchTo(id); string name = Session.NameOf(id); Toast(ok ? "" : "▲ " + Loc.T("sw.missing", name)); if (!ok) return;
         if (fromPad && session.Settings.Switch.Rumble) session.Bridge.Pulse();
         Log.Info($"Profile {(fromPad ? "from the pad" : "with the game")}: {name}"); RefreshHeader();
     }
