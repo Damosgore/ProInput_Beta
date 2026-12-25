@@ -77,6 +77,7 @@ internal static class UiCheck
         session.Store.Save("Essai", Presets.All[3].Profile); session.UpdateProfile(session.Bridge.Settings with { Left = new Stick(Dead: .11) }); session.SaveSettings(x => x with { Switch = x.Switch.WithShortcut(11, "user:Essai").WithGame("RocketLeague.exe", "preset:damos").WithGame("other.exe", "user:Gone") });
         if (!session.SwitchTo("user:Essai") || session.ActiveName != "Essai" || session.Dirty) problems.Add("switch: " + session.ActiveName); if (session.SwitchTo("user:Gone")) problems.Add("switch: a missing profile was found"); if (!session.SwitchTo("preset:native") || session.Bridge.Settings.Left.Dead != .11 || !session.Dirty) problems.Add("switch: unsaved changes lost");
         win.Navigate("profiles"); await Idle(); var scroll = First<ScrollViewer>(Root, x => x.IsVisible && x.ScrollableHeight > 0); scroll?.ScrollToEnd(); await Idle(); Picture($"{lang}-switch"); Texts(Root, "switch");
+        var zones = new StickView { Width = 300, Height = 300, Marks = [PushMark.Done, PushMark.Done, PushMark.Touched, PushMark.Todo, PushMark.Todo, PushMark.Todo, PushMark.Todo, PushMark.Done] }; zones.Set(new(.1, .7), default, 0, null, false); await Window(new Window { Content = new Border { Child = zones }, Width = 360, Height = 380, Background = Ui.Bg }, $"{lang}-zones");
         ProfileFlash.Say("Essai"); await Task.Delay(200); await Idle(); if (win.OwnedWindows.Count > 0) notes.Add("owned windows: " + win.OwnedWindows.Count);
         // filters on a measured pad, health results with an earlier test
         var side = new StickCal(new(), new(), null, new StickRim([.. Enumerable.Repeat(1.0, StickRim.Count)]), .0021, new StickFilter(true, .0035, false, .14, 24)); session.SaveCalibration("Test", new PadCal(side, side with { Tremble = .0002, Filter = new(false, 0, false, .02, 8) })); session.UpdateProfile(session.Bridge.Settings with { Right = new Stick(Dead: .05) });
@@ -87,7 +88,7 @@ internal static class UiCheck
 
     static void Picture(string name, FrameworkElement? of = null)
     {
-        var r = of ?? Root; double z = Ui.Zoom; var bmp = new RenderTargetBitmap((int)Math.Ceiling(r.ActualWidth * z), (int)Math.Ceiling(r.ActualHeight * z), 96, 96, PixelFormats.Pbgra32);
+        var r = of == null ? Root : VisualTreeHelper.GetParent(of) as FrameworkElement ?? of;      // a window's content has a margin of its own double z = Ui.Zoom; var bmp = new RenderTargetBitmap((int)Math.Ceiling(r.ActualWidth * z), (int)Math.Ceiling(r.ActualHeight * z), 96, 96, PixelFormats.Pbgra32);
         var v = new DrawingVisual(); using (var dc = v.RenderOpen()) { var box = new Rect(0, 0, r.ActualWidth * z, r.ActualHeight * z); dc.DrawRectangle(Ui.Bg, null, box); dc.DrawRectangle(new VisualBrush(r) { Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, r.ActualWidth * z, r.ActualHeight * z) }, null, box); }
         bmp.Render(v); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bmp)); using var f = File.Create(Path.Combine(folder, name + ".png")); png.Save(f);
     }
