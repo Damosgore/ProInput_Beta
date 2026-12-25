@@ -14,9 +14,11 @@
 - **Fréquences** de lecture jusqu'à 8000 Hz, sortie automatique ou fixe, test de la fréquence réelle de la manette, mesure de latence. / Read rate up to 8000 Hz, automatic or fixed output, real pad rate test, latency measurement.
 - **Manette virtuelle** Xbox 360 (par défaut), DualShock 4 ou DualSense (expérimental), pavé tactile, palettes de la DualSense Edge réassignables. / Virtual Xbox 360 (default), DualShock 4 or DualSense (experimental), touchpad, remappable DualSense Edge paddles.
 - **Masquage** automatique de la vraie manette avec HidHide, vérification de ce que voient les jeux, outil de récupération *ProInput Recovery*. / Automatic hiding with HidHide, check of what games see, *ProInput Recovery* tool.
-- **Prise en main** : visite guidée de chaque onglet, taille du texte réglable, palettes pour daltoniens. / Getting started: guided tour of each tab, adjustable text size, colour-blind palettes.
+- **Prise en main** : installation et réglage guidés, visite de chaque onglet, taille du texte réglable, palettes pour daltoniens. / Getting started: guided installation and tuning, tour of each tab, adjustable text size, colour-blind palettes.
 - **Mises à jour** depuis ProInput : annonce des nouvelles versions, téléchargement vérifié (SHA-256) et installation en un clic. / Updates from within ProInput: new versions announced, verified download (SHA-256) and one-click installation.
-- Profils et préréglages, mode simple ou avancé, interface en français et en anglais, rapport de diagnostic anonymisé. / Profiles and presets, simple or advanced mode, French and English UI, anonymised diagnostic report.
+- **Profils** : codes de partage, changement avec la manette, un profil par jeu. / Profiles: share codes, switching from the controller, one profile per game.
+- **Test de santé des sticks** et filtres anti-tremblements et anti-rebond (désactivés par défaut). / Stick health test, anti-jitter and anti-rebound filters (off by default).
+- Préréglages, mode simple ou avancé, interface en français et en anglais, rapport de diagnostic anonymisé. / Presets, simple or advanced mode, French and English UI, anonymised diagnostic report.
 
 ## Configuration requise / Requirements
 
@@ -32,7 +34,7 @@
 
 ## Utilisation / Usage
 
-1. Au premier lancement, l'assistant guide l'installation de HidHide et le choix de la manette. / On first start a wizard installs HidHide and picks the pad.
+1. Au premier lancement, l'assistant installe HIDMaestro et HidHide, puis aide à choisir la manette. / On first start a wizard installs HIDMaestro and HidHide, then helps to pick the pad.
 2. Régler la manette (onglet Réglages), puis **Activer** : la manette virtuelle apparaît et la vraie est masquée. / Tune the pad, then **Activate**.
 3. Diagnostic → « Vérifier la visibilité côté jeu » doit indiquer une seule manette. / Diagnostics → the visibility check must report a single pad.
 4. Avec une manette virtuelle PlayStation, désactiver Steam Input pour le jeu. / With a PlayStation virtual pad, turn Steam Input off for the game.

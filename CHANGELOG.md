@@ -1,4 +1,30 @@
-# ProInput 0.14.2 — Journal des versions / Changelog
+# ProInput 0.15.0 — Journal des versions / Changelog
+
+## Installation guidée, codes de partage, profils par jeu, santé des sticks / Guided installation, share codes, profiles per game, stick health (0.15.0)
+
+**FR**
+- **Manettes virtuelles restantes** : après un arrêt brutal, une ancienne manette virtuelle pouvait rester dans Windows et ne plus jamais partir. Les jeux voyaient alors une manette de trop. ProInput supprime désormais toutes celles qui restent, au démarrage et avec « Corriger automatiquement », et retire la sienne quand Windows s'arrête. Il ne touche à rien si un autre programme utilise le même pilote.
+- La vérification ne confond plus une manette virtuelle restante avec votre vraie manette, et le rapport de diagnostic les liste toutes.
+- **Installation guidée** : un seul bouton installe les deux composants nécessaires. Si un redémarrage est utile, ProInput se rouvre ensuite à la bonne étape. Une installation incomplète est signalée sur l'Accueil.
+- **Réglage guidé** (onglet Réglages) : une question à la fois, avec comparaison avant / après.
+- **Codes de partage** (onglet Profils) : copiez un profil dans un message, ou collez celui d'un ami. Contenu affiché avant l'ajout, sans la calibration ni les fréquences.
+- **Changer de profil avec la manette**, par exemple Select + une direction, et **un profil par jeu**. Rien n'est actif tant que vous n'avez rien choisi.
+- **Test de santé des sticks** (onglet Diagnostic) : tremblement, retour au centre, course, sauts et rebond, avec un historique par manette.
+- **Calibration** : pendant le centrage, poussez le stick jusqu'au bord comme en jeu. ProInput mesure où s'arrête une poussée normale, ce qui permet une marge plus petite pour le contour circulaire. Les calibrations enregistrées ne changent pas.
+- **Filtres** anti-tremblements et anti-rebond, en mode avancé, désactivés par défaut.
+- La forme « Carré progressif » s'appelle maintenant **Hybride**. Son comportement est le même.
+
+**EN**
+- **Leftover virtual controllers**: after a sudden stop, an old virtual controller could stay in Windows and never go away. Games then saw one controller too many. ProInput now removes all of them, at start and with "Fix automatically", and removes its own when Windows shuts down. It touches nothing if another program uses the same driver.
+- The check no longer takes a leftover virtual controller for your real one, and the diagnostic report lists them all.
+- **Guided installation**: a single button installs the two components needed. If a restart is needed, ProInput then opens again at the right step. An incomplete installation is shown on Home.
+- **Guided tuning** (Tuning tab): one question at a time, with a before / after comparison.
+- **Share codes** (Profiles tab): copy a profile into a message, or paste a friend's. The content is shown before it is added, without the calibration or the rates.
+- **Change profile with the controller**, for instance Select + a direction, and **one profile per game**. Nothing is active until you choose something.
+- **Stick health test** (Diagnostics tab): jitter, return to centre, travel, jumps and rebound, with a history for each controller.
+- **Calibration**: while centring, push the stick to the edge as you do in game. ProInput measures where an ordinary push stops, which allows a smaller margin for the circular outline. Saved calibrations do not change.
+- Anti-jitter and anti-rebound **filters**, in advanced mode, off by default.
+- The "Progressive square" shape is now called **Hybrid**. It behaves the same.
 
 ## Contour circulaire : marge réglable / Circular outline: adjustable margin (0.14.2)
 
