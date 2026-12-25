@@ -54,7 +54,10 @@ public static class Strings
         // saved calibrations, one per pad
         ["cal.rim.title"] = "Contour extérieur :", ["cal.rim.result"] = "écart moyen à un cercle {0} %   ·   de {1} % à {2} % selon la direction", ["cal.rim.none"] = "tour incomplet, contour non mesuré",
         ["cal.rim.apply"] = "Rendre le contour extérieur parfaitement circulaire", ["cal.rim.on"] = "Contour extérieur circulaire",
-        ["cal.rim.hint"] = "La butée donne exactement 100 % dans toutes les directions : ce qui dépasse est arrêté à 100 %, ce qui manque est rattrapé dans la deuxième moitié de la course. L'intérieur n'est pas modifié. Utile avec une manette en mode Raw ; sans effet si elle fait déjà un cercle elle-même.",
+        ["cal.rim.hint"] = "À fond, le stick donne 100 % dans toutes les directions. Utile avec une manette en mode Raw ; sans effet si elle fait déjà un cercle elle-même.",
+        ["cal.rim.full"] = "Toute la course", ["cal.rim.full.hint"] = "La sensibilité est corrigée dans chaque direction, du centre à la butée : 100 % est atteint à la butée (à 1 % près), sans zone morte externe.",
+        ["cal.rim.cut"] = "Couper ce qui dépasse", ["cal.rim.cut.hint"] = "L'intérieur n'est pas modifié. Ce qui dépasse est arrêté à 100 %, donc avant la butée dans ces directions ; ce qui manque est rattrapé dans la deuxième moitié de la course.",
+        ["cal.rim.mode"] = "Méthode pour le contour", ["cal.rim.clipped"] = "Cette manette semble arrêter elle-même ses axes à 100 % avant la butée. ProInput ne peut pas retrouver cette fin de course : les axes arrivent au bord un peu avant les diagonales. L'intérieur étant déjà régulier, seule la deuxième moitié de la course est corrigée.",
         ["cal.choose.home"] = "Calibration de la manette", ["cal.open"] = "Calibrer",
         ["cal.used"] = "Calibration utilisée", ["cal.none"] = "Aucune", ["cal.rename"] = "Renommer", ["cal.yes"] = "oui", ["cal.no"] = "non",
         ["cal.pad.unique"] = "{0} — reconnue individuellement : ProInput retrouve sa calibration à chaque branchement.",
@@ -578,7 +581,10 @@ public static class Strings
         // saved calibrations, one per pad
         ["cal.rim.title"] = "Outer outline:", ["cal.rim.result"] = "mean distance to a circle {0} %   ·   from {1} % to {2} % depending on the direction", ["cal.rim.none"] = "incomplete turn, outline not measured",
         ["cal.rim.apply"] = "Make the outer outline perfectly circular", ["cal.rim.on"] = "Circular outer outline",
-        ["cal.rim.hint"] = "Full tilt gives exactly 100 % in every direction: what goes beyond is stopped at 100 %, what is missing is made up in the outer half of the travel. The inside is not changed. Useful with a controller in raw mode; no effect if it already makes a circle by itself.",
+        ["cal.rim.hint"] = "At full tilt, the stick gives 100 % in every direction. Useful with a controller in raw mode; no effect if it already makes a circle by itself.",
+        ["cal.rim.full"] = "Whole travel", ["cal.rim.full.hint"] = "The sensitivity is corrected in each direction, from the centre to the stop: 100 % is reached at the stop (within 1 %), with no outer dead zone.",
+        ["cal.rim.cut"] = "Cut what goes beyond", ["cal.rim.cut.hint"] = "The inside is not changed. What goes beyond is stopped at 100 %, so before the stop in those directions; what is missing is made up in the outer half of the travel.",
+        ["cal.rim.mode"] = "Method for the outline", ["cal.rim.clipped"] = "This controller seems to stop its axes at 100 % by itself, before the physical stop. ProInput cannot get that end of travel back: the axes reach the edge a little before the diagonals. As the inside is already even, only the outer half of the travel is corrected.",
         ["cal.choose.home"] = "Controller calibration", ["cal.open"] = "Calibrate",
         ["cal.used"] = "Calibration in use", ["cal.none"] = "None", ["cal.rename"] = "Rename", ["cal.yes"] = "yes", ["cal.no"] = "no",
         ["cal.pad.unique"] = "{0} — recognised individually: ProInput finds its calibration again every time it is plugged in.",

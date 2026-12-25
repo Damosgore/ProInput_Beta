@@ -7,7 +7,7 @@ public static class AppPaths
     public const string DataFolderName = "RLInputLab";
     /// <summary>Single-instance mutex. Same name as in earlier versions so an old and a new copy can never run together during an update.</summary>
     public const string SingleInstanceName = "RLInputLab.SingleInstance";
-    public const string Version = "0.14.0";
+    public const string Version = "0.14.1";
     public static string Root { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataFolderName);
     public static string Profiles => Path.Combine(Root, "profiles");
     public static string Logs => Path.Combine(Root, "logs");

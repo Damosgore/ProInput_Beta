@@ -32,6 +32,7 @@ internal static class UiCheck
             await PopupSize();
             win.OnLanguageChanged("en"); await Idle(); await Pages("en150");
             session.SaveSettings(s => s with { Display = s.Display with { TextSize = 100 } }); win.ApplyTextSize(); win.Width = win.MinWidth; win.Height = win.MinHeight; await Idle(); await Pages("small");
+            await Outline();
             await Banner();
             if (Environment.GetEnvironmentVariable("PROINPUT_CHECK_DOWNLOAD") == "1") await Download();
             if (Environment.GetEnvironmentVariable("PROINPUT_CHECK_SETUP") is { Length: > 0 } setup) { Updater.Start(setup, "fr"); notes.Add("installer started"); }
@@ -87,6 +88,20 @@ internal static class UiCheck
         }
         else problems.Add("the list did not open");
         box.IsDropDownOpen = false; await Idle();
+    }
+
+    /// <summary>The method for the circular outline, on a saved calibration.</summary>
+    static async Task Outline()
+    {
+        win.Width = 1020; win.Height = 760; var side = new StickCal(new(), new(), null, new StickRim([.. Enumerable.Repeat(1.1, StickRim.Count)]));
+        session.SaveCalibration("Test", new PadCal(side, side)); win.OnPaletteChanged(); win.Navigate("calibration"); await Idle();
+        if (First<ChipSelector>(Root, c => c.IsVisible) is not { Selected: 1 } chips) { problems.Add("outline: the method of an old calibration is not shown"); return; }
+        Picture("outline-cut"); foreach (int pick in new[] { 0, 1, 0 })
+        {
+            ((Action<int>)typeof(ChipSelector).GetField("Picked", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(chips)!)(pick); await Idle();
+            if (session.Bridge.Calibration.Left.Rim is not { On: true } r || r.Full != (pick == 0) || chips.Selected != pick) problems.Add($"outline: method {pick} not applied");
+        }
+        Picture("outline-full");
     }
 
     static T? First<T>(DependencyObject from, Func<T, bool> ok) where T : DependencyObject

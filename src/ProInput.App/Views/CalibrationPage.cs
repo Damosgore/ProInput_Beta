@@ -17,7 +17,7 @@ internal sealed class CalibrationPage : Grid
     readonly ComboBox calBox = Ui.Combo(); readonly CheckBox autoBox;
     readonly TextBlock padInfo = Ui.Label("", 13, false, Ui.Muted), calInfo = Ui.Label("", 13), calNote = Ui.Label("", 13, false, Ui.Warn);
     int seenCal = -1; bool filling, profileTouched;
-    readonly CheckBox applyCenter, applyDead, applyRim, rimOn; readonly StackPanel choices;
+    readonly CheckBox applyCenter, applyDead, applyRim, rimOn; readonly StackPanel choices, applyMode, rimMode; readonly ChipSelector applyModeChips, rimModeChips; readonly TextBlock applyModeHint = ModeHint(), rimModeHint = ModeHint();
     readonly TextBlock deadText = Ui.Label(""), lapText = Ui.Label("", 15, true, Ui.Accent);
     readonly Stopwatch clock = Stopwatch.StartNew();
 
@@ -52,10 +52,13 @@ internal sealed class CalibrationPage : Grid
         undoBtn.Visibility = System.Windows.Visibility.Collapsed;
         // three independent corrections: any of them alone, or together
         applyCenter = Ui.Check(Loc.T("cal.applycenter"), true, _ => ShowDead(), Loc.T("cal.applycenter.hint"));
-        applyRim = Ui.Check(Loc.T("cal.rim.apply"), false, _ => { }, Loc.T("cal.rim.hint"));
+        (applyMode, applyModeChips) = ModePart(applyModeHint, full => ShowMode(applyModeChips!, applyModeHint, full, MeasuredClipped));
+        applyRim = Ui.Check(Loc.T("cal.rim.apply"), false, on => applyMode.Visibility = UpdateView.If(on), Loc.T("cal.rim.hint"));
+        applyMode.Visibility = System.Windows.Visibility.Collapsed; ShowMode(applyModeChips, applyModeHint, true, false);
         applyDead = Ui.Check("", true, _ => { }); applyDead.Content = Ui.Stack(deadText, Ui.Label(Loc.T("cal.applydead.hint"), 12, false, Ui.Muted));
-        choices = Ui.Stack(new Border { Height = 8 }, Ui.Label(Loc.T("cal.choices"), 13, true, Ui.Muted), applyCenter, applyRim, applyDead, new Border { Height = 8 });
-        rimOn = Ui.Check(Loc.T("cal.rim.on"), true, ToggleRim, Loc.T("cal.rim.hint"));
+        choices = Ui.Stack(new Border { Height = 8 }, Ui.Label(Loc.T("cal.choices"), 13, true, Ui.Muted), applyCenter, applyRim, applyMode, applyDead, new Border { Height = 8 });
+        (rimMode, rimModeChips) = ModePart(rimModeHint, full => EditRim((r, x, y) => r.Use(r.On, full, x, y)));
+        rimOn = Ui.Check(Loc.T("cal.rim.on"), true, on => EditRim((r, _, _) => r with { On = on }), Loc.T("cal.rim.hint"));
 
         ringLeft = Ui.Btn(Loc.T("cal.asym.left"), (_, _) => StartRing(0), true);
         ringRight = Ui.Btn(Loc.T("cal.asym.right"), (_, _) => StartRing(1), true);
@@ -80,7 +83,7 @@ internal sealed class CalibrationPage : Grid
 
         foreach (var t in new[] { stepDesc, result, warn, calInfo, calNote, asymResult, asymWarn }) Ui.HideEmpty(t);
         var page = Ui.Stack(Ui.Title("cal.title"), Ui.Sub(Loc.T("cal.intro")), new Border { Height = 12 },
-            Ui.Mark(Ui.Card(Ui.Stack(Ui.H2("cal.used"), padInfo, new Border { Height = 8 }, Ui.Row(calBox, rename, delete), calInfo, calNote, rimOn, autoBox)), "cal.choice"),
+            Ui.Mark(Ui.Card(Ui.Stack(Ui.H2("cal.used"), padInfo, new Border { Height = 8 }, Ui.Row(calBox, rename, delete), calInfo, calNote, rimOn, rimMode, autoBox)), "cal.choice"),
             Ui.Mark(Ui.Card(Ui.Stack(stepTitle, stepDesc, lapText, progress, views, result, warn, choices, new Border { Height = 8 }, Ui.Row(apply, start, skip, undoBtn))), "cal.card"),
             Ui.Mark(Ui.Card(Ui.Stack(Ui.H2("cal.asym.title"), Ui.Sub(Loc.T("cal.asym.desc")), Ui.Label(Loc.T("cal.asym.how"), 13), new Border { Height = 8 },
                 asymState, asymOn, new Border { Height = 8 }, ringGrid, asymRun, asymProgress, new Border { Height = 8 }, asymButtons, asymResult, asymWarn)), "cal.asym"));
@@ -132,6 +135,7 @@ internal sealed class CalibrationPage : Grid
         calInfo.Text = a.Entry is not { } cur ? "" : Loc.T("cal.content", Loc.T(cur.Cal.Left.X != null || cur.Cal.Right.X != null ? "cal.yes" : "cal.no"), Side(cur.Cal.Left), Side(cur.Cal.Right));
         var bc = session.Bridge.Calibration; bool rim = bc.Left.Rim != null || bc.Right.Rim != null;
         rimOn.Visibility = rim ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed; rimOn.IsChecked = bc.Left.Rim is { On: true } || bc.Right.Rim is { On: true };
+        rimMode.Visibility = UpdateView.If(rimOn.IsChecked == true); ShowMode(rimModeChips, rimModeHint, (bc.Left.Rim ?? bc.Right.Rim)?.Full ?? true, bc.Left.Rim is { Clipped: true } || bc.Right.Rim is { Clipped: true });
         calNote.Text = a.Reason switch
         {
             CalReason.LastUsed when pad != null && book.Entries.Count > 1 => Loc.T("cal.why.lastused"),
@@ -178,10 +182,22 @@ internal sealed class CalibrationPage : Grid
         undoBtn.Visibility = System.Windows.Visibility.Collapsed; Refill();
     }
 
-    void ToggleRim(bool on)
+    // the two ways of making the outline round (see StickRim.Full)
+    static TextBlock ModeHint() => Ui.Label("", 12, false, Ui.Muted);
+    static (StackPanel, ChipSelector) ModePart(TextBlock hint, Action<bool> picked)
+    {
+        var chips = new ChipSelector([Loc.T("cal.rim.full"), Loc.T("cal.rim.cut")], 2); chips.Picked += i => picked(i == 0);
+        System.Windows.Automation.AutomationProperties.SetName(chips, Loc.T("cal.rim.mode"));
+        var part = Ui.Stack(chips, hint); part.Margin = new Thickness(28, 0, 0, 8); part.MaxWidth = 560; part.HorizontalAlignment = HorizontalAlignment.Left; return (part, chips);
+    }
+    static void ShowMode(ChipSelector chips, TextBlock hint, bool full, bool clipped) { chips.Select(full ? 0 : 1); hint.Text = Loc.T(!full ? "cal.rim.cut.hint" : clipped ? "cal.rim.clipped" : "cal.rim.full.hint"); }
+    /// <summary>The stick just measured belongs to a pad that cuts its own axes.</summary>
+    bool MeasuredClipped => new[] { cal.Left, cal.Right }.Any(r => r?.Rim is { } m && m.IsClipped(r.X, r.Y));
+
+    void EditRim(Func<StickRim, AxisCal, AxisCal, StickRim> edit)
     {
         var c = session.Bridge.Calibration;
-        for (int i = 0; i < 2; i++) if (c.Side(i).Rim is { } r) c = c.WithSide(i, c.Side(i) with { Rim = r with { On = on } });
+        for (int i = 0; i < 2; i++) if (c.Side(i).Rim is { } r) c = c.WithSide(i, c.Side(i) with { Rim = edit(r, c.Side(i).X ?? new(), c.Side(i).Y ?? new()) });
         Report(session.EditCalibration(c, false)); Refill();
     }
 
@@ -387,6 +403,7 @@ internal sealed class CalibrationPage : Grid
         result.Text += "\n" + Loc.T("cal.rim.title") + "\n" + Rim(Loc.T("tune.left"), cal.Left) + "\n" + Rim(Loc.T("tune.right"), cal.Right);
         applyRim.IsEnabled = cal.Left?.Rim != null || cal.Right?.Rim != null;
         applyRim.IsChecked = cal.Left?.Rim is { Error: > .015 } || cal.Right?.Rim is { Error: > .015 };      // already a circle (the pad does it itself): nothing to gain
+        applyMode.Visibility = UpdateView.If(applyRim.IsChecked == true); ShowMode(applyModeChips, applyModeHint, applyModeChips.Selected != 1, MeasuredClipped);
         ShowDead();
         var msgs = new List<string>();
         if (cal.Left is { CenterStable: false } || cal.Right is { CenterStable: false }) msgs.Add(Loc.T("cal.unstable"));
@@ -401,7 +418,7 @@ internal sealed class CalibrationPage : Grid
         if (AskName() is not { } name) return;
         // updating the calibration in use keeps its asymmetry; a new name is another pad: nothing is carried over
         bool same = active != null && string.Equals(active.Name, name, StringComparison.OrdinalIgnoreCase);
-        var merged = CalibrationSession.Apply((same ? active!.Cal : PadCal.Empty).ApplyTo(session.Bridge.Settings), cal.Left, cal.Right, applyDead.IsChecked == true, applyRim.IsChecked == true, applyCenter.IsChecked == true);
+        var merged = CalibrationSession.Apply((same ? active!.Cal : PadCal.Empty).ApplyTo(session.Bridge.Settings), cal.Left, cal.Right, applyDead.IsChecked == true, applyRim.IsChecked == true, applyCenter.IsChecked == true, applyModeChips.Selected != 1);
         var next = PadCal.Of(merged);
         Report(session.SaveCalibration(name, next));
         // the recommended dead zone is a setting, not a measure: it goes to the profile

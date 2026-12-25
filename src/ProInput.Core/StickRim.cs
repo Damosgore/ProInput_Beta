@@ -3,14 +3,17 @@ namespace ProInput;
 
 /// <summary>Outer outline of a stick: how far it really reads at full tilt in each direction, after the centre / range calibration. A pad in raw mode does not draw a
 /// circle there (diagonals beyond 100 %, some directions short). Correcting it makes full tilt exactly 100 % everywhere without touching the inner travel.</summary>
-public sealed record StickRim(double[] Radii, bool On = true)
+/// <param name="Full">How the circle is made. True: the whole travel of each direction is scaled so that it ends at 100 % on the physical stop, with no dead travel at the end.
+/// False (the only way before 0.14.1, hence the value of a calibration that does not say): the inside is left as it is, what goes beyond 100 % is cut, which leaves dead travel there.</param>
+/// <param name="Clipped">The pad stops its axes by itself before the stick touches its stop (see IsClipped).</param>
+public sealed record StickRim(double[] Radii, bool On = true, bool Full = false, bool Clipped = false)
 {
     public const int Count = 72;      // one radius every 5°, linear in between
     /// <summary>Full output is reached 1 % before the measured rim: a slightly softer push, or measurement noise, still gives 100 % in every direction.</summary>
     public const double Margin = .99;
 
-    public bool Equals(StickRim? o) => o is not null && On == o.On && (ReferenceEquals(Radii, o.Radii) || Radii.AsSpan().SequenceEqual(o.Radii));
-    public override int GetHashCode() => HashCode.Combine(On, Radii.Length, Radii.Length > 0 ? Radii[0] : 0);
+    public bool Equals(StickRim? o) => o is not null && On == o.On && Full == o.Full && Clipped == o.Clipped && (ReferenceEquals(Radii, o.Radii) || Radii.AsSpan().SequenceEqual(o.Radii));
+    public override int GetHashCode() => HashCode.Combine(On, Full, Clipped, Radii.Length, Radii.Length > 0 ? Radii[0] : 0);
 
     /// <summary>Measured radius in the direction of (x, y).</summary>
     public double At(double x, double y)
@@ -18,6 +21,19 @@ public sealed record StickRim(double[] Radii, bool On = true)
         double p = Math.Atan2(y, x) / (2 * Math.PI) * Count; if (p < 0) p += Count;
         int i = (int)p; double f = p - i; if (i >= Count) { i = 0; f = 0; }
         return Radii[i] + (Radii[i + 1 == Count ? 0 : i + 1] - Radii[i]) * f;
+    }
+
+    /// <summary>The same outline, used this way. <paramref name="x"/>, <paramref name="y"/>: the range calibration it goes with.</summary>
+    public StickRim Use(bool on, bool full, AxisCal x, AxisCal y) => this with { On = on, Full = full, Clipped = IsClipped(x, y) };
+
+    /// <summary>The pad seems to cut each axis at its own 100 % although the stick goes on: the four ends are the largest value a pad can send, and the outline has flat sides there
+    /// (10° and 15° beside each axis, a circle would already be shorter). What happens beyond never reaches the program, and up to there the travel is even.</summary>
+    public bool IsClipped(AxisCal x, AxisCal y)
+    {
+        if (x.Min > -.998 || x.Max < .998 || y.Min > -.998 || y.Max < .998) return false;
+        for (int side = 0; side < 4; side++) foreach (int d in (ReadOnlySpan<int>)[-3, -2, 2, 3])
+            if (Math.Abs(Radii[(side * Count / 4 + d + Count) % Count] * Math.Cos(d * 2 * Math.PI / Count) - 1) > .015) return false;
+        return true;
     }
 
     /// <summary>Mean distance to a perfect circle (0.067 = 6.7 %), the figure pad testers call circularity error.</summary>
@@ -54,8 +70,10 @@ public sealed record StickRim(double[] Radii, bool On = true)
 
 /// <summary>Puts both shape corrections together, right after centre and range: the ring (asymmetry at mid travel) and the rim (outer outline).
 /// Along each direction the travel is in at most two straight parts, centre → ring → rim, so it stays continuous and always increasing.
-/// The rim says nothing about the inside: a pad often clips each axis at 100 % while its diagonals go on to 109 %, over an inner travel that is round. So a direction
-/// that goes beyond 100 % is only stopped there, and a short one is stretched in its outer half only. Scaling the whole travel dented the inner circle at the diagonals.</summary>
+/// The rim says nothing about the inside, so without a ring there are two ways, left to the person:
+/// - Full: each direction has one sensitivity, from the centre to its stop. Nothing is lost at the end. A pad that clips each axis at 100 % before the stop has a round inner travel
+///   (measured on a G7 Pro in raw mode): scaling all of it dented the inner circle at the diagonals, so there only the outer half is adjusted.
+/// - Cut: a direction that goes beyond 100 % is only stopped there, a short one is stretched in its outer half. The inside is untouched, the end of the longer directions is dead.</summary>
 public static class StickShape
 {
     /// <summary>Without a ring measurement, the travel below this is left exactly as it is.</summary>
@@ -65,12 +83,12 @@ public static class StickShape
     {
         if (rim is not { On: true }) return asym == null ? new(x, y) : asym.Correct(x, y);
         double r = Math.Sqrt(x * x + y * y); if (r < 1e-9) return new(x, y);
-        double edge = Math.Min(1, rim.At(x, y) * StickRim.Margin), k;
+        double edge = rim.At(x, y) * StickRim.Margin, k; if (!rim.Full) edge = Math.Min(1, edge);
         if (r >= edge) k = 1 / r;
         else
         {
-            double rho = Inside, target = Inside;
-            if (asym is { On: true }) { double f = asym.Factor(x / r, y / r); rho = asym.R * f; target = asym.R; if (rho > edge - .03) rho = target = Inside; }      // ring at the rim: the rim alone decides
+            double rho = rim is { Full: true, Clipped: false } ? 0 : Inside, target = rho;
+            if (asym is { On: true }) { double f = asym.Factor(x / r, y / r), ring = asym.R * f; if (ring <= edge - .03) { rho = ring; target = asym.R; } }      // ring at the rim: the rim alone decides
             k = r <= rho ? target / rho : (target + (r - rho) * (1 - target) / (edge - rho)) / r;
         }
         return new(x * k, y * k);

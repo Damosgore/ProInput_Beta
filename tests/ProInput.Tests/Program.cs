@@ -1280,7 +1280,7 @@ Test("ring and rim together: both round, continuous, always increasing, directio
 Test("a round inside stays round when the axes are clipped and the diagonals go beyond 100 % (user's G7 Pro 8K in raw mode)", () =>
 {
     static double Clipped(double a) => Math.Min(1.09, 1 / Math.Max(Math.Abs(Math.Cos(a)), Math.Abs(Math.Sin(a))));
-    var c = Guided(Clipped); var s = CalibrationSession.Apply(Profile.Default, c.Left, null, false, true).Left; True(s.Rim is { On: true, Error: > .03 }, "rim measured");
+    var c = Guided(Clipped); var s = CalibrationSession.Apply(Profile.Default, c.Left, null, false, true, fullTravel: false).Left; True(s.Rim is { On: true, Full: false, Clipped: true, Error: > .03 }, "rim measured");
     foreach (double ring in new[] { .3, .5, .73, .85 })
     {
         double lo = 9, hi = 0;
@@ -1288,6 +1288,43 @@ Test("a round inside stays round when the axes are clipped and the diagonals go 
         True(hi - lo < .012, $"circle of {ring}: {lo} to {hi}");
     }
     for (int d = 0; d < 360; d++) { double a = d * Math.PI / 180; var o = Engine.Apply(new(Math.Clamp(Clipped(a) * Math.Cos(a), -1, 1), Math.Clamp(Clipped(a) * Math.Sin(a), -1, 1)), s); True(Near(Math.Sqrt(o.X * o.X + o.Y * o.Y), 1, .005), "rim at " + d); }
+});
+Test("whole travel: every direction ends at 100 % on its stop, with one sensitivity and no dead travel", () =>
+{
+    static double Open(double a) => .84 * Rawish(a);      // never at the pad's limits: nothing is clipped
+    var c = Guided(Open); var s = CalibrationSession.Apply(Profile.Default, c.Left, null, false, true).Left; True(s.Rim is { On: true, Full: true, Clipped: false, Max: > 1.1 }, "measured: " + s.Rim?.Max);
+    double Out(double a, double part, Stick st) { double r = Open(a) * part; var o = Engine.Apply(new(r * Math.Cos(a), r * Math.Sin(a)), st); return Math.Sqrt(o.X * o.X + o.Y * o.Y); }
+    var cut = s with { Rim = s.Rim! with { Full = false } }; double dead = 0;
+    for (int d = 0; d < 360; d += 3)
+    {
+        double a = d * Math.PI / 180, last = 0; True(Out(a, 1, s) > .99, "stop at " + d);
+        foreach (double part in new[] { .2, .5, .8, .95 }) { double o = Out(a, part, s); True(Near(o, part / StickRim.Margin, .012), $"{d}°, {part} of the travel: {o}"); True(o > last); last = o; }      // the same everywhere, also inside
+        for (double part = .7; part < 1; part += .005) if (Out(a, part, cut) >= .9999) { dead = Math.Max(dead, 1 - part); break; }
+    }
+    True(dead > .08, "the other method loses the end of the diagonals: " + dead);
+});
+Test("whole travel on a pad that clips its axes: no dead travel at the diagonals, the inner half untouched", () =>
+{
+    static double Clipped(double a) => Math.Min(1.17, 1 / Math.Max(Math.Abs(Math.Cos(a)), Math.Abs(Math.Sin(a))));
+    var s = CalibrationSession.Apply(Profile.Default, Guided(Clipped).Left, null, false, true).Left; True(s.Rim is { Full: true, Clipped: true }, "seen as clipped");
+    double Diag(double r) { var o = Engine.Apply(new(r * Math.Sqrt(.5), r * Math.Sqrt(.5)), s); return Math.Sqrt(o.X * o.X + o.Y * o.Y); }
+    True(Near(Diag(.3), .3, .006) && Near(Diag(.48), .48, .006), "inside"); True(Diag(1.0) is > .84 and < .92 && Diag(1.12) < .985 && Diag(1.17) > .995, $"outer half: {Diag(1.0)} {Diag(1.12)} {Diag(1.17)}");
+    double last = 0; for (double r = .002; r < 1.17; r += .002) { double m = Diag(r); True(m >= last && m - last < .004, "smooth at " + r); last = m; }
+    True(!new StickRim([.. Enumerable.Repeat(1.0, StickRim.Count)]).IsClipped(new(), new()), "a circle is not clipped"); True(!s.Rim!.IsClipped(new(-.95, 0, .95), new()), "axes that end below the pad's limit are not clipped");
+});
+Test("whole travel with a ring: ring and stop both round", () =>
+{
+    var rim = new StickRim([.. Enumerable.Range(0, StickRim.Count).Select(i => Rawish(i * 2 * Math.PI / StickRim.Count))], Full: true);
+    for (int d = 0; d < 360; d += 2)
+    {
+        double a = d * Math.PI / 180, cx = Math.Cos(a), cy = Math.Sin(a), last = 0; double Len(double r) { var v = StickShape.Correct(r * cx, r * cy, skew, rim); return Math.Sqrt(v.X * v.X + v.Y * v.Y); }
+        True(Near(Len(.78 * skew.FactorAt(a)), .78, 1e-9) && Near(Len(rim.At(cx, cy)), 1, 1e-9) && Len(rim.At(cx, cy) * .98) < 1, "at " + d); for (double r = .002; r < 1.4; r += .002) { double m = Len(r); True(m >= last - 1e-12 && m - last < .006); last = m; }
+    }
+});
+Test("a calibration saved before 0.14.1 keeps its method", () =>
+{
+    var old = Json.Deserialize<StickRim>("{\"Radii\":[" + string.Join(",", Enumerable.Repeat("1.1", StickRim.Count)) + "],\"On\":true}")!; True(old is { On: true, Full: false, Clipped: false, Valid: true });
+    True(Json.Deserialize<StickRim>(Json.Serialize(old with { Full = true, Clipped = true })) is { Full: true, Clipped: true } && old != (old with { Full = true }));
 });
 Test("native gate with a dead zone keeps the corrected circle", () =>
 {
@@ -1438,7 +1475,7 @@ Test("centre, outline and dead zone are applied each on its own", () =>
     var truth = new Vec(.04, -.03); var c = new CalibrationSession { CenterSeconds = 1 }; double now = 0; c.Start(0); while (c.Phase == CalPhase.Center) c.Feed(now += .03, truth, truth);
     static Vec Edge(double a) { double r = Rawish(a); return new(Math.Clamp(r * Math.Cos(a), -1, 1), Math.Clamp(r * Math.Sin(a), -1, 1)); }
     for (double a = 0; c.Phase == CalPhase.Range; a += .03) { var v = Edge(a); c.Feed(now, v, v); }
-    Stick S(bool dead, bool rim, bool centre) => CalibrationSession.Apply(Profile.Default, c.Left, null, dead, rim, centre).Left;
+    Stick S(bool dead, bool rim, bool centre) => CalibrationSession.Apply(Profile.Default, c.Left, null, dead, rim, centre, false).Left;
     double Mag(Stick s, double deg) { var o = Engine.Apply(Edge(deg * Math.PI / 180), s); return Math.Sqrt(o.X * o.X + o.Y * o.Y); }
     double Worst(Stick s) => Enumerable.Range(0, 360).Max(d => Math.Abs(Mag(s, d) - 1));
     var only = S(false, false, true); True(only.Valid && only.Dead == 0 && only.Rim is { On: false } && Engine.Apply(truth, only) == default, "centre alone: rests on zero, no dead zone, outline untouched");

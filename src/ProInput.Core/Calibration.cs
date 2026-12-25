@@ -175,18 +175,18 @@ public sealed class CalibrationSession
 
     /// <summary>Applies the range when the stick was moved fully and, each on its own, the measured centre, the recommended dead zone and the circular rim. None of the
     /// three needs another. The outline is kept either way, so it can be switched on later without measuring again. Nothing is used when the stick moved at rest.</summary>
-    public static Profile Apply(Profile p, StickCalResult? l, StickCalResult? r, bool applyDeadZone, bool roundRim = false, bool centre = true)
+    public static Profile Apply(Profile p, StickCalResult? l, StickCalResult? r, bool applyDeadZone, bool roundRim = false, bool centre = true, bool fullTravel = true)
     {
-        static Stick Merge(Stick s, StickCalResult? res, bool dz, bool round, bool centre)
+        static Stick Merge(Stick s, StickCalResult? res, bool dz, bool round, bool centre, bool full)
         {
             if (res == null || !res.CenterStable) return s;
             if (!centre) res = res.AroundZero();
             var x = res.RangeOk ? res.X : new AxisCal(-1, res.X.Center, 1);
             var y = res.RangeOk ? res.Y : new AxisCal(-1, res.Y.Center, 1);
-            var next = s with { X = x, Y = y, Asym = s.Asym?.Rebase(s.CalX, s.CalY, x, y), Rim = res.Rim == null ? null : res.Rim with { On = round } };
+            var next = s with { X = x, Y = y, Asym = s.Asym?.Rebase(s.CalX, s.CalY, x, y), Rim = res.Rim?.Use(round, full, x, y) };
             if (dz && res.RecommendedDead > s.Dead) next = next with { Dead = res.RecommendedDead };
             return next.Valid ? next : s;
         }
-        return p with { Left = Merge(p.Left, l, applyDeadZone, roundRim, centre), Right = Merge(p.Right, r, applyDeadZone, roundRim, centre) };
+        return p with { Left = Merge(p.Left, l, applyDeadZone, roundRim, centre, fullTravel), Right = Merge(p.Right, r, applyDeadZone, roundRim, centre, fullTravel) };
     }
 }

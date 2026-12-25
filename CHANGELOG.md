@@ -1,4 +1,16 @@
-# ProInput 0.14.0 — Journal des versions / Changelog
+# ProInput 0.14.1 — Journal des versions / Changelog
+
+## Contour circulaire sans zone morte externe / Circular outline without an outer dead zone (0.14.1)
+
+**FR**
+- Calibration, « Contour extérieur circulaire » : nouvelle méthode **Toute la course**. La sensibilité est corrigée dans chaque direction, et 100 % est atteint quand le stick touche sa butée (à 1 % près). Avant, ce qui dépassait était coupé : la fin de la course ne servait à rien dans ces directions, souvent les diagonales.
+- L'ancienne méthode reste disponible sous le nom **Couper ce qui dépasse**. Les calibrations déjà enregistrées la gardent : un clic suffit pour changer, sans recalibrer. Les nouvelles calibrations proposent « Toute la course ».
+- Certaines manettes arrêtent elles-mêmes leurs axes à 100 % avant la butée : ProInput le détecte, le signale, et ne corrige alors que la deuxième moitié de la course, l'intérieur étant déjà régulier.
+
+**EN**
+- Calibration, "Circular outer outline": new **Whole travel** method. The sensitivity is corrected in each direction, and 100% is reached when the stick touches its stop (within 1%). Before, what went beyond was cut: the end of the travel did nothing in those directions, often the diagonals.
+- The previous method stays available as **Cut what goes beyond**. Calibrations already saved keep it: one click changes it, without calibrating again. New calibrations suggest "Whole travel".
+- Some controllers stop their axes at 100% by themselves before the physical stop: ProInput detects it, says so, and then only corrects the outer half of the travel, as the inside is already even.
 
 ## Visite guidée, taille du texte, couleurs pour daltoniens, mises à jour / Guided tour, text size, colour-blind palettes, updates (0.14.0)
 
