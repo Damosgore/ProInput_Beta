@@ -86,6 +86,8 @@ public sealed class HealthSession
     readonly LapCounter[] laps = [new(), new()]; readonly double[][] ends = [new double[4], new double[4]];
     public StickHealth[] Result { get; private set; } = [];
     public bool Moved { get; private set; }
+    /// <summary>Outline drawn by the turns so far, for the display: farthest reading in each direction, 0 = not passed.</summary>
+    public double[][] Outlines { get; } = [new double[OutlineSize], new double[OutlineSize]]; const int OutlineSize = 72;
     public double TurnsDone(int side) => Math.Min(Turns, laps[side].Turns);
 
     public void Start(double t) { Phase = HealthPhase.Rest; start = t; foreach (var l in rest) l.Clear(); Result = []; Moved = false; }
@@ -115,7 +117,7 @@ public sealed class HealthSession
                 Phase = HealthPhase.Returns; break;
             case HealthPhase.Returns:
                 Returns[0].Feed(t, l); Returns[1].Feed(t, r); if (!Returns[0].Complete || !Returns[1].Complete) return;
-                for (int i = 0; i < 2; i++) { centre[i] = Returns[i].Middle.C; laps[i].Reset(); Array.Clear(ends[i]); }
+                for (int i = 0; i < 2; i++) { centre[i] = Returns[i].Middle.C; laps[i].Reset(); Array.Clear(ends[i]); Array.Clear(Outlines[i]); }
                 Phase = HealthPhase.Range; break;
             case HealthPhase.Range:
                 Turn(0, l); Turn(1, r); if (laps[0].Laps < Turns || laps[1].Laps < Turns) return;
@@ -133,5 +135,9 @@ public sealed class HealthSession
     }
     static double R(double v) => Math.Round(v, 4);
     static double Mid(List<Vec> l, Func<Vec, double> f) { var a = l.Select(f).Order().ToArray(); return a[a.Length / 2]; }
-    void Turn(int i, Vec v) { laps[i].Feed(v.X - centre[i].X, v.Y - centre[i].Y); var e = ends[i]; e[0] = Math.Max(e[0], v.X); e[1] = Math.Max(e[1], v.Y); e[2] = Math.Max(e[2], -v.X); e[3] = Math.Max(e[3], -v.Y); }
+    void Turn(int i, Vec v)
+    {
+        double r = Math.Sqrt(v.X * v.X + v.Y * v.Y), a = Math.Atan2(v.Y, v.X); int k = Math.Clamp((int)((a < 0 ? a + 2 * Math.PI : a) / (2 * Math.PI) * OutlineSize), 0, OutlineSize - 1); Outlines[i][k] = Math.Max(Outlines[i][k], r);
+        laps[i].Feed(v.X - centre[i].X, v.Y - centre[i].Y); var e = ends[i]; e[0] = Math.Max(e[0], v.X); e[1] = Math.Max(e[1], v.Y); e[2] = Math.Max(e[2], -v.X); e[3] = Math.Max(e[3], -v.Y);
+    }
 }

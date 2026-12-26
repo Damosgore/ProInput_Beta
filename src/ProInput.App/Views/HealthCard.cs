@@ -32,7 +32,7 @@ internal sealed class HealthCard : Border
         string key = session.CalPad?.Key ?? ""; if (test.Phase is HealthPhase.Idle or HealthPhase.Done) { if (key != shown) Show(); return; }
         if (!s.Connected) { session.Bridge.Feed.End(stop); stop(); return; }
         var before = test.Phase; session.Bridge.Feed.Drain(test.Feed); progress.Value = test.Progress(StickFeed.Now);
-        lv.Marks = test.Phase == HealthPhase.Returns ? test.Returns[0].Marks : null; rv.Marks = test.Phase == HealthPhase.Returns ? test.Returns[1].Marks : null; lv.Set(s.Raw.L, s.Raw.L, 0, null, false); rv.Set(s.Raw.R, s.Raw.R, 0, null, false);
+        lv.Marks = test.Phase == HealthPhase.Returns ? test.Returns[0].Marks : null; rv.Marks = test.Phase == HealthPhase.Returns ? test.Returns[1].Marks : null; bool turns = test.Phase == HealthPhase.Range; lv.Set(s.Raw.L, s.Raw.L, 0, turns ? test.Outlines[0] : null, false); rv.Set(s.Raw.R, s.Raw.R, 0, turns ? test.Outlines[1] : null, false);
         string Sweep(SweepCapture c) => string.Join("   ", new[] { "→", "↑", "←", "↓" }.Select((a, i) => a + (c.Done[i] ? " ✔" : " …"))) + (c.TooFast ? "   ▲ " + Loc.T("hlt.sweep.fast") : "");
         string Both(string l, string r) => Loc.T("tune.left") + " : " + l + "\n" + Loc.T("tune.right") + " : " + r;
         state.Text = test.Phase switch

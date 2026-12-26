@@ -58,9 +58,9 @@ internal sealed partial class Bridge : IDisposable
     /// <summary>A profile shortcut was pressed on the pad (raised on a pool thread, with the profile's id).</summary>
     public event Action<string>? ShortcutPressed;
     void RaiseShortcut(string profile) => ThreadPool.QueueUserWorkItem(_ => { try { ShortcutPressed?.Invoke(profile); } catch (Exception e) { Log.Handled("Profile shortcut", e); } });
-    /// <summary>One short vibration of the real pad, to confirm (while the virtual pad runs).</summary>
-    public void Pulse() => pulseWanted = true;
-    volatile bool pulseWanted;
+    /// <summary>Short vibrations of the real pad, as many as the number of the profile (while the virtual pad runs).</summary>
+    public void Pulse(int times) => pulseWanted = times;
+    volatile int pulseWanted;
     /// <summary>All positions of the sticks for a measurement on screen; one at a time.</summary>
     public StickFeed Feed => feed ??= new(this);
     StickFeed? feed;

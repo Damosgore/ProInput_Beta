@@ -296,6 +296,47 @@ Test("leftover virtual pads are not taken for the real pad", () =>
     True(VisibilityCheck.Evaluate(Probe(2, (0x045E, 0x028E), (0x045E, 0x028E)), pad, null, [oldX]) == VisibilityVerdict.Leftover, "old Xbox pad");
     True(VisibilityCheck.Evaluate(Probe(1, [.. Enumerable.Repeat(((ushort)0x045E, (ushort)0x028E), 15)]), pad) == VisibilityVerdict.Leftover, "15 copies are not one pad");
 });
+Test("a release counts wherever the stick stops: short of the centre, slow at the end; a guided return and a hurried one are refused, with their side", () =>
+{
+    // back to "stop" on the side it comes from, critically damped; hold > 0 = brought back by the thumb in that time
+    static SnapCapture Let(double stop, double w, double pause, double hold = 0, double hz = 1000, int only = -1)
+    {
+        var c = new SnapCapture(); c.Begin(default, .001); double u = 0;
+        for (int k = 0; k < 2; k++) for (int s = 0; s < 4; s++)
+        {
+            if (only >= 0 && s != only) continue; double a = s * Math.PI / 2; void F(double t, double r) => c.Feed(t, new(r * Math.Cos(a), r * Math.Sin(a)));
+            for (double t = 0; t < .3; t += 1 / hz) F(u + t, 1); u += .3; for (double t = 0; t < pause; t += 1 / hz) F(u + t, stop + (1 - stop) * (hold > 0 ? Math.Max(0, 1 - t / hold) : (1 + w * t) * Math.Exp(-w * t))); u += pause;
+        }
+        return c;
+    }
+    foreach (double hz in new[] { 125.0, 1000, 8000 }) foreach (double stop in new[] { 0, .04, .06, .1, .15 }) foreach (double w in new[] { 60.0, 180 }) { var c = Let(stop, w, .8, hz: hz); True(c.Complete && c.Refused < 0 && c.Peak < .01, $"{hz} Hz, stop {stop}, w {w}: {c.Count}, slow {c.TooSlow}, soon {c.TooSoon}, peak {c.Peak}"); }
+    var g = Let(0, 0, .8, .3); True(g.Count == 0 && g.TooSlow && g.Refused == 3, "guided: " + g.Count); g = Let(0, 180, .07, only: 1); True(g.Count == 0 && g.TooSoon && g.Refused == 1, $"hurried: {g.Count}, {g.Refused}"); g = Let(0, 180, .15); True(g.Count == 7 && g.Refused < 0, "a short wait is enough (the last one is still being watched): " + g.Count);
+});
+Test("trembling seen from close: before, after, quiet once the threshold is enough, rare ones included", () =>
+{
+    var rnd = new Random(4); double now = 0; TrembleWatch Run(double noise, double limit, double seconds, double rare = 0, Vec at = default) { var w = new TrembleWatch(); for (int i = 0; now < 1e9 && i < seconds * 1000; i++) { now += .001; double k = noise + (i % 3500 == 3000 ? rare : 0); w.Feed(now, new(at.X + (rnd.NextDouble() - .5) * 2 * k, at.Y + (rare > 0 && i % 3500 == 3000 ? rare : 0)), limit); } w.Look(now); return w; }
+    var raw = Run(.001, 0, 6); True(raw.Settled && Near(raw.Before, .001, .0002) && Near(raw.After, raw.Before, 1e-4) && !raw.Quiet && raw.Range == .0025, $"{raw.Before} {raw.After} {raw.Range}");
+    var ok = Run(.001, .002, 6); True(ok.Quiet && ok.After == 0 && Near(ok.Before, .001, .0002), $"{ok.Before} {ok.After}"); True(!Run(.001, .002, 3).Quiet, "not said too early");
+    var few = Run(.0005, .0015, 6, .003); True(!few.Quiet && few.After > .001 && few.Before > .002, $"rare: {few.Before} {few.After}"); True(Run(.001, .002, 6, at: new(.4, -.3)) is { Settled: true, Quiet: true } h && Near(h.Centre.X, .4, .001), "held elsewhere");
+    var m = Run(.001, .002, 6); m.Feed(now + .01, new(.5, 0), .002); True(!m.Settled && !m.Quiet, "moved"); True(Run(0, .002, 6) is { Quiet: true, Before: 0 }, "steady pad");
+});
+Test("first question of the guide: each release leaves one mark, the dead zone has to hold them all", () =>
+{
+    var m = new RestMarks(); double t = 0; void Hold(Vec v, double s) { for (double e = t + s; t < e; t += .002) m.Feed(t, v); }
+    Hold(new(.01, 0), 1); True(m.Marks.Count == 1, "the stick at rest: " + m.Marks.Count); Hold(new(.9, 0), .3); Hold(new(.05, .02), 2); Hold(new(0, -.9), .3); Hold(new(.01, -.03), 1); Hold(new(.2, 0), .1); Hold(new(.01, -.03), 1); True(m.Marks.Count == 3, "marks " + m.Marks.Count);
+    True(Near(m.Farthest(Inner.Radial), Math.Sqrt(.0029), 1e-6) && Near(m.Farthest(Inner.Axial), .05, 1e-6)); double d = GuidedTuning.DeadFor(m.Farthest(Inner.Radial)); True(m.Marks.All(k => Engine.Apply(k, new Stick(Dead: d)) == default), "held by " + d);
+    foreach (var shape in Enum.GetValues<Inner>()) { double z = m.Farthest(shape); foreach (var k in m.Marks) True(Engine.Apply(k, new Stick(Dead: z + 1e-6, Shape: shape)) == default, shape.ToString()); }
+    m.Reset(); True(m.Marks.Count == 0 && m.Offset == 0);
+});
+Test("as many vibrations as the number of the profile", () =>
+{
+    (int On, double Total) Count(PulseTrain p, double from) { int on = 0; double end = from; for (double t = from; t < from + 5; t += .0005) if (p.Step((long)(t * 1e6)) is { } b) { if (b) on++; else end = t; } return (on, end - from); }
+    foreach (int n in new[] { 1, 2, 3, 4 }) { var p = new PulseTrain(1000000); p.Start(n, 0, false); var (on, total) = Count(p, 0); True(on == n && total < 1 && !p.Active, $"{n}: {on} in {total} s"); }
+    var q = new PulseTrain(1000000); q.Start(4, 0, false); q.Step(0); q.Start(2, 50000, false); True(q.Step(60000) == null && Count(q, .06).On == 2, "a new change cuts the previous ones"); q.Start(0, 0, false); True(!q.Active);
+    var s = new SwitchSettings().WithShortcut(12, "user:B").WithShortcut(11, "user:A"); True(s.NumberOf("user:A") == 1 && s.NumberOf("USER:b") == 2 && s.NumberOf("x") == 0 && s.Rows() is [11, 12, 13, 14]);
+    var c = s with { Lines = [11, 3, 13, 14] }; c = c.WithShortcut(12, "").WithShortcut(3, "user:B"); True(c.NumberOf("user:B") == 2, "own button"); True(new SwitchSettings { Shortcuts = [new(2, "a"), new(11, "b")] }.Rows() is [11, 2, 13, 14], "saved by an earlier version"); True(s != s with { Lines = [1, 2, 3, 4] });
+    var back = Json.Deserialize<AppSettings>(new AppSettings { Switch = c }.ToJson())!; True(back.Switch == c, "saved");
+});
 Test("no xinput = virtual missing", () => True(VisibilityCheck.Evaluate(Probe(0), pad) == VisibilityVerdict.VirtualMissing));
 Test("real Xbox 360 pad source: need two entries to be a duplicate", () =>
 {
@@ -1651,7 +1692,7 @@ Test("a push that did not reach the stop is left aside; too few of them change n
 Console.WriteLine("Filters");
 Test("tremble filter: a still stick does not move, a moving one goes through at once and unchanged", () =>
 {
-    var rnd = new Random(1); double N() => (rnd.NextDouble() - .5) * 2 * .002; var f = new StickFilter(true, StickFilter.Recommended(.0028)); True(Near(f.Threshold, .0045, .0005), "threshold " + f.Threshold);
+    var rnd = new Random(1); double N() => (rnd.NextDouble() - .5) * 2 * .002; var f = new StickFilter(true, StickFilter.Recommended(.0022)); True(Near(f.Threshold, .0045, .0005), "threshold " + f.Threshold);
     foreach (var at in new[] { default, new Vec(.4, -.3), new Vec(.7, .69) })
     {
         var run = new StickFilterRun(); double t = 0; var seen = new HashSet<Vec>(); for (int i = 0; i < 3000; i++) { var o = run.Feed(t += .001, new(at.X + N(), at.Y + N()), f, default); if (i > 100) seen.Add(o); }
@@ -1660,7 +1701,7 @@ Test("tremble filter: a still stick does not move, a moving one goes through at 
     var r = new StickFilterRun(); double now = 0; for (int i = 0; i < 200; i++) r.Feed(now += .001, new(N(), N()), f, default);
     int late = 0; for (int i = 1; i <= 500; i++) { var v = new Vec(i * .002, 0); var o = r.Feed(now += .001, v, f, default); if (i > 3 && o != v) late++; } True(late == 0, "a push: " + late);
     double worst = 0; for (int i = 0; i < 4000; i++) { var v = new Vec(1 - i * .0002, 0); worst = Math.Max(worst, CenterReturns.Dist(r.Feed(now += .001, v, f, default), v)); } True(worst <= f.Threshold + 1e-9, "slow movement: never further than the threshold, " + worst);
-    True(StickFilter.Recommended(.0003) == 0 && StickFilter.Recommended(.5) == StickFilter.MostThreshold && !new StickFilter(true, 0).On && !new StickFilter(Snap: true).On && new StickFilter(Snap: true, Peak: .1).On);
+    True(StickFilter.Recommended(.0002) == 0 && Near(StickFilter.Recommended(.0007), .0015) && Near(StickFilter.Recommended(.0008), .002) && StickFilter.Recommended(.5) == StickFilter.MostThreshold && !new StickFilter(true, 0).On && !new StickFilter(Snap: true).On && new StickFilter(Snap: true, Peak: .1).On);
 });
 // a spring let go from the edge: goes past the centre and settles
 static IEnumerable<(double T, Vec V)> LetGo(double deg, double damping, double hz = 1000, double seconds = .3, double w = 180)

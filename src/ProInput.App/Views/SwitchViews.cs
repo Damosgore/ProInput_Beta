@@ -6,12 +6,11 @@ namespace ProInput;
 internal sealed class SwitchCards : StackPanel
 {
     readonly Session session; readonly StackPanel rows = new(), games = new(); readonly ComboBox modifier, program = Ui.Combo(), programProfile = Ui.Combo(); bool filling;
-    static readonly int[] Default = [11, 12, 13, 14];
-    readonly int[] buttons = [.. Default];      // the button of each of the four rows
+    readonly int[] buttons;      // the button of each of the four rows; the row is the number of the profile
 
     public SwitchCards(Session s)
     {
-        session = s; modifier = Ui.Combo([.. Enumerable.Range(0, 15).Select(i => Loc.T("pad.btn." + i))]); modifier.SelectedIndex = Math.Clamp(s.Settings.Switch.Modifier, 0, 14); System.Windows.Automation.AutomationProperties.SetName(modifier, Loc.T("sw.modifier"));
+        session = s; buttons = s.Settings.Switch.Rows(); modifier = Ui.Combo([.. Enumerable.Range(0, 15).Select(i => Loc.T("pad.btn." + i))]); modifier.SelectedIndex = Math.Clamp(s.Settings.Switch.Modifier, 0, 14); System.Windows.Automation.AutomationProperties.SetName(modifier, Loc.T("sw.modifier"));
         modifier.SelectionChanged += (_, _) => { if (!filling && modifier.SelectedIndex >= 0) Save(x => x with { Modifier = modifier.SelectedIndex }); };
         var held = Ui.Label(Loc.T("sw.modifier")); held.Margin = new Thickness(0, 0, 8, 0);
         Children.Add(Ui.Card(Ui.Stack(Ui.H2("sw.title"), Ui.Sub(Loc.T("sw.desc")), new Border { Height = 8 }, Ui.Row(held, modifier), rows,
@@ -21,7 +20,6 @@ internal sealed class SwitchCards : StackPanel
             Ui.Label(Loc.T("gm.choose"), 13, false, Ui.Muted), Ui.Row(program, refresh), Ui.Row(programProfile, add), Ui.Label(Loc.T("gm.privacy"), 12, false, Ui.Muted))));
         foreach (var c in new[] { program, programProfile }) c.Margin = new Thickness(0, 2, 8, 2);
         System.Windows.Automation.AutomationProperties.SetName(program, Loc.T("gm.choose")); System.Windows.Automation.AutomationProperties.SetName(programProfile, Loc.T("dash.profile"));
-        int row = 0; foreach (var k in s.Settings.Switch.Shortcuts.Where(k => !Default.Contains(k.Button)).Take(4)) { while (row < 3 && s.Settings.Switch.Shortcuts.Any(z => z.Button == buttons[row])) row++; buttons[row] = k.Button; }
         Refill(); IsVisibleChanged += (_, _) => { if (IsVisible) FillPrograms(); };
     }
 
@@ -42,10 +40,10 @@ internal sealed class SwitchCards : StackPanel
                 {
                     int to = b.SelectedIndex; if (filling || to < 0 || to == buttons[row]) return;
                     if (buttons.Contains(to) || to == session.Settings.Switch.Modifier) { Ui.Info(Loc.T("sw.taken")); filling = true; b.SelectedIndex = buttons[row]; filling = false; return; }
-                    int from = buttons[row]; buttons[row] = to; string? id = session.Settings.Switch.Shortcuts.FirstOrDefault(k => k.Button == from)?.Profile; if (id != null) Save(x => x.WithShortcut(from, "").WithShortcut(to, id));
+                    int from = buttons[row]; buttons[row] = to; string? id = session.Settings.Switch.Shortcuts.FirstOrDefault(k => k.Button == from)?.Profile; Save(x => (id == null ? x : x.WithShortcut(from, "").WithShortcut(to, id)) with { Lines = [.. buttons] });
                 };
-                p.SelectionChanged += (_, _) => { if (filling || p.SelectedItem is not Item it) return; Save(x => x.WithShortcut(buttons[row], it.Id)); Dispatcher.BeginInvoke(Refill); };
-                rows.Children.Add(Ui.Row(Plus(), b, Arrow(), p));
+                p.SelectionChanged += (_, _) => { if (filling || p.SelectedItem is not Item it) return; Save(x => x.WithShortcut(buttons[row], it.Id) with { Lines = [.. buttons] }); Dispatcher.BeginInvoke(Refill); };
+                var number = Ui.Label((i + 1).ToString(), 15, true, Ui.Accent); number.Width = 22; rows.Children.Add(Ui.Row(number, Plus(), b, Arrow(), p));
             }
             foreach (var g in w.GameList)
             {

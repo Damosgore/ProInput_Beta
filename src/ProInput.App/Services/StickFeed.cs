@@ -8,6 +8,9 @@ internal sealed class StickFeed(Bridge bridge)
     Action? stop; Vec l, r;
     public static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
+    /// <summary>Nobody is measuring: a view that only shows what the stick does may take it.</summary>
+    public bool Idle => stop == null;
+
     /// <param name="stopped">Called when another measurement takes over.</param><param name="hz">Reads a second wanted meanwhile (0 = as usual).</param>
     public void Begin(Action stopped, int hz = 0)
     {

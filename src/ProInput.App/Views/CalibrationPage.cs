@@ -437,8 +437,16 @@ internal sealed class CalibrationPage : Grid
         // the recommended dead zone is a setting, not a measure: it goes to the profile
         var p = session.Bridge.Settings; var q = p with { Left = p.Left with { Dead = merged.Left.Dead }, Right = p.Right with { Dead = merged.Right.Dead } };
         profileTouched = q != p && session.UpdateProfile(q, "calibration", undoable: true);
-        warn.Text = next.Left.Asym != null || next.Right.Asym != null ? Loc.T("cal.asym.rebased") : "";
+        warn.Text = ""; bool ringAgain = next.Left.Asym != null || next.Right.Asym != null;
         cal.Cancel(); Update(); result.Text = "✔ " + Loc.T("cal.saved", name); undoBtn.Visibility = System.Windows.Visibility.Visible; Refill();
+        if (ringAgain) ShowPop(true, Loc.T("cal.saved", name), Loc.T("cal.asym.rebased"), (Loc.T("cal.asym.redo"), RingAgain), (Loc.T("cal.asym.keep"), ClosePop));
+    }
+
+    /// <summary>The ring is not on the stick yet: how to place it, then which stick.</summary>
+    void RingAgain()
+    {
+        asymState.BringIntoView();
+        ShowPop(true, Loc.T("cal.asym.title"), Loc.T("cal.asym.redo.how"), (Loc.T("cal.asym.left"), () => StartRing(0)), (Loc.T("cal.asym.right"), () => StartRing(1)), (Loc.T("cal.pop.close"), ClosePop));
     }
 
     public void Tick(Snapshot s)

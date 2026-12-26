@@ -10,7 +10,7 @@ namespace ProInput;
 /// <param name="PeakMs">Measured rebound: how long it lasted.</param>
 public sealed record StickFilter(bool Steady = false, double Threshold = 0, bool Snap = false, double Peak = 0, double PeakMs = 0)
 {
-    public const double MostThreshold = .05, Factor = 1.5, Negligible = .0008;
+    public const double MostThreshold = .05, Factor = 2, Negligible = .0003;      // 1.5 left a rare trembling on a G7 Pro 8K, and 0.07 % was already visible there
     [JsonIgnore] public bool Valid => Threshold is >= 0 and <= MostThreshold && Peak is >= 0 and <= 1 && PeakMs is >= 0 and <= 1000;
     [JsonIgnore] public bool On => Steady && Threshold > 0 || Snap && Peak > 0;
     /// <summary>What comes back on the other side is blocked up to this distance: the measured rebound with a little room, since two releases are never the same.</summary>
@@ -74,19 +74,25 @@ public sealed class SnapCapture
 {
     public const int Sides = 4, Each = 2;
     const double Start = .75, WatchSeconds = .25;
-    double farAt = double.NegativeInfinity, crossed, lastOut, peak; Vec dir, from; bool ready, watching;
+    /// <summary>A release is judged on the start of the way back, from half way to a quarter: where the stick stops, and how slowly it ends, depends on its spring, not on the thumb.</summary>
+    const double Near = .25, DropSeconds = .05, LeastWatch = .08, GiveUp = .6;
+    double farAt = double.NegativeInfinity, crossed, over, lastOut, peak; Vec dir, from; bool ready, watching;
     readonly double[,] peaks = new double[Sides, Each], times = new double[Sides, Each]; Vec centre; double still;
 
     /// <summary>Releases kept on each side (0 = right, then counter-clockwise).</summary>
     public int[] Counts { get; } = new int[Sides];
-    /// <summary>The last return was too slow: the thumb went along with the stick.</summary>
+    /// <summary>The last release was not counted: the thumb went along with the stick, or the stick was pushed again at once. Refused = its side, -1 = none.</summary>
     public bool TooSlow { get; private set; }
+    public bool TooSoon { get; private set; }
+    public int Refused { get; private set; } = -1;
     public int Count => Counts.Sum(); public bool Complete => Counts.All(c => c >= Each);
     public double Progress => Count / (double)(Sides * Each);
     public double Peak { get { double m = 0; foreach (double p in peaks) m = Math.Max(m, p); return m; } }
     public double PeakMs { get { double m = 0; foreach (double p in times) m = Math.Max(m, p); return m * 1000; } }
 
-    public void Begin(Vec center, double noise) { centre = center; still = Math.Max(.008, noise * 2); Array.Clear(peaks); Array.Clear(times); Array.Clear(Counts); farAt = double.NegativeInfinity; ready = watching = TooSlow = false; }
+    public void Begin(Vec center, double noise) { centre = center; still = Math.Max(.008, noise * 2); Array.Clear(peaks); Array.Clear(times); Array.Clear(Counts); farAt = double.NegativeInfinity; ready = watching = false; Accept(); }
+    void Accept() { TooSlow = TooSoon = false; Refused = -1; }
+    int Side => ((int)Math.Round(Math.Atan2(from.Y, from.X) / (Math.PI / 2)) + Sides) % Sides;
 
     public void Feed(double t, Vec v)
     {
@@ -94,18 +100,19 @@ public sealed class SnapCapture
         double x = v.X - centre.X, y = v.Y - centre.Y, r = Math.Sqrt(x * x + y * y);
         if (watching)
         {
-            double back = -(x * dir.X + y * dir.Y); if (back > still) { peak = Math.Max(peak, back); lastOut = t; }
+            double back = -(x * dir.X + y * dir.Y); if (back > still) { if (peak == 0) over = t; peak = Math.Max(peak, back); lastOut = t; }
             if (t - crossed < WatchSeconds && r < StickFilterRun.Far) return;
-            watching = false; if (r >= StickFilterRun.Far) return;      // pushed again already: not a release
-            int side = ((int)Math.Round(Math.Atan2(from.Y, from.X) / (Math.PI / 2)) + Sides) % Sides;
-            if (Counts[side] < Each) { peaks[side, Counts[side]] = peak; times[side, Counts[side]] = peak > 0 ? lastOut - crossed : 0; Counts[side]++; }
+            watching = false; int side = Side;
+            if (t - crossed < LeastWatch) { TooSoon = true; Refused = side; return; }      // pushed again before the rebound could be seen
+            Accept();
+            if (Counts[side] < Each) { peaks[side, Counts[side]] = peak; times[side, Counts[side]] = peak > 0 ? lastOut - over : 0; Counts[side]++; }
             return;
         }
-        if (r >= Start) { ready = true; from = new(x, y); TooSlow = false; }
+        if (r >= Start) { ready = true; from = new(x, y); }
         if (r > StickFilterRun.Far) { farAt = t; dir = new(x / r, y / r); return; }
-        if (!ready || r > .05 && x * dir.X + y * dir.Y > 0) return;
+        if (!ready || r > Near && x * dir.X + y * dir.Y > 0 && t - farAt < GiveUp) return;
         ready = false;
-        if (t - farAt > StickFilterRun.ReleaseSeconds) { TooSlow = true; return; }
+        if (t - farAt > DropSeconds) { TooSlow = true; TooSoon = false; Refused = Side; return; }
         watching = true; crossed = lastOut = t; peak = 0;
     }
 }

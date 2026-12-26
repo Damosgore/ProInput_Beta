@@ -11,23 +11,23 @@ internal sealed partial class Bridge
     void StopRumble()
     {
         rumble.Set(0, 0); rumbleSeen = rumble.Read().Generation;
-        if ((rumbleSent || pulseEnd != 0) && joystick != IntPtr.Zero) { try { SDL.SDL_RumbleJoystick(joystick, 0, 0, 0); } catch (Exception e) { Log.Handled("Stopping the rumble", e); } }
-        rumbleSent = false; pulseEnd = 0; pulseWanted = false;
+        if ((rumbleSent || pulses.Active) && joystick != IntPtr.Zero) { try { SDL.SDL_RumbleJoystick(joystick, 0, 0, 0); } catch (Exception e) { Log.Handled("Stopping the rumble", e); } }
+        rumbleSent = false; pulses.Stop(); pulseWanted = 0;
     }
 
-    long pulseEnd;
+    readonly PulseTrain pulses = new(Stopwatch.Frequency);
     void PumpRumble(long now, ref long lastRumble)
     {
         if (joystick == IntPtr.Zero) return;
         var (lo, hi, gen) = rumble.Read();
-        if (pulseWanted)
-        {   // confirms a change of profile; SDL is not polled for an XInput pad, so its own time limit would never stop it: stopped here
-            pulseWanted = false; if (rumbleOk && SDL.SDL_RumbleJoystick(joystick, 0x7000, 0x9000, 1000)) pulseEnd = now + Stopwatch.Frequency * 14 / 100;
-        }
-        if (pulseEnd != 0)
-        {
-            if (now < pulseEnd) return;
-            pulseEnd = 0; SDL.SDL_RumbleJoystick(joystick, 0, 0, 0); rumbleSent = false; rumbleSeen = gen - 1;      // then what the game asks for, if anything
+        if (pulseWanted is > 0 and var times) { pulseWanted = 0; if (rumbleSent || pulses.Active) SDL.SDL_RumbleJoystick(joystick, 0, 0, 0); pulses.Start(rumbleOk ? times : 0, now, rumbleSent); }
+        if (pulses.Active)
+        {   // SDL is not polled for an XInput pad, so its own time limit would never stop it: stopped here
+            if (pulses.Step(now) is not { } on) return;
+            if (on) { if (!SDL.SDL_RumbleJoystick(joystick, 0x7000, 0x9000, 1000)) pulses.Stop(); else return; }
+            else SDL.SDL_RumbleJoystick(joystick, 0, 0, 0);
+            if (pulses.Active) return;
+            rumbleSent = false; rumbleSeen = gen - 1;      // then what the game asks for, if anything
         }
         if (!forwardRumble)
         {   // forwarding switched off while the pad was vibrating: stop it (the request itself is kept, so switching back on resumes it)

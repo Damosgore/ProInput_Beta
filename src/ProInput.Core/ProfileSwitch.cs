@@ -11,13 +11,25 @@ public sealed record SwitchSettings
     public int Modifier { get; init; } = 4;      // Select / View / Share
     public List<ProfileShortcut> Shortcuts { get; init; } = [];
     public bool Rumble { get; init; } = true;
+    /// <summary>The button of each line, in order: the line is the number of the profile, felt as that many vibrations.</summary>
+    public List<int> Lines { get; init; } = [];
+    static readonly int[] Usual4 = [11, 12, 13, 14];
+    /// <summary>The four lines, whatever was saved: every shortcut has one, no button is there twice.</summary>
+    public int[] Rows()
+    {
+        var used = (Shortcuts ?? []).Select(s => s.Button).ToList(); int[] rows = Lines is { Count: 4 } l && l.Distinct().Count() == 4 && l.All(b => b is >= 0 and <= 14) ? [.. l] : [.. Usual4];
+        foreach (int b in used.Where(b => !rows.Contains(b)).Take(4)) { int free = Array.FindIndex(rows, r => !used.Contains(r)); if (free >= 0) rows[free] = b; }
+        return rows;
+    }
+    /// <summary>1 to 4, 0 = no shortcut leads to this profile.</summary>
+    public int NumberOf(string profile) => (Shortcuts ?? []).FirstOrDefault(s => string.Equals(s.Profile, profile, StringComparison.OrdinalIgnoreCase)) is { } k ? Array.IndexOf(Rows(), k.Button) + 1 : 0;
     public bool Games { get; init; } = false;
     public List<GameProfile> GameList { get; init; } = [];
     /// <summary>The game that changed the profile and the usual profile to go back to, kept so that closing ProInput meanwhile loses nothing.</summary>
     public string Game { get; init; } = "";
     public string Usual { get; init; } = "";
     public bool Equals(SwitchSettings? o) => o is not null && Modifier == o.Modifier && Rumble == o.Rumble && Games == o.Games && Game == o.Game && Usual == o.Usual
-        && (Shortcuts ?? []).SequenceEqual(o.Shortcuts ?? []) && (GameList ?? []).SequenceEqual(o.GameList ?? []);
+        && (Lines ?? []).SequenceEqual(o.Lines ?? []) && (Shortcuts ?? []).SequenceEqual(o.Shortcuts ?? []) && (GameList ?? []).SequenceEqual(o.GameList ?? []);
     public override int GetHashCode() => HashCode.Combine(Modifier, Rumble, Games, Game, Usual, Shortcuts?.Count, GameList?.Count);
     public SwitchSettings WithShortcut(int button, string profile) => this with { Shortcuts = [.. (Shortcuts ?? []).Where(s => s.Button != button && s.Profile != profile), .. profile == "" ? Array.Empty<ProfileShortcut>() : [new(button, profile)]] };
     public SwitchSettings WithGame(string exe, string profile) => this with { GameList = [.. (GameList ?? []).Where(g => !g.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase)), .. profile == "" ? Array.Empty<GameProfile>() : [new(exe, profile)]] };

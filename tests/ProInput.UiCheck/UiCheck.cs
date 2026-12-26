@@ -59,6 +59,8 @@ internal static class UiCheck
     }
     static async Task Click(DependencyObject from, string key) { if (First<Button>(from, b => b.IsVisible && b.IsEnabled && b.Content as string == Loc.T(key)) is not { } b) { problems.Add($"no button \"{Loc.T(key)}\""); return; } b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Idle(); }
 
+    static T Private<T>(object of, string field) => (T)of.GetType().GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(of)!;
+
     /// <summary>The windows and cards that need more than opening a page: assistant, share code, guided tuning, shortcuts, health results, filters.</summary>
     static async Task Tools(string lang)
     {
@@ -68,8 +70,12 @@ internal static class UiCheck
         session.ApplyProfile(Profile.Default, Loc.T("preset.native")); var guide = new TuneGuideWindow(session);
         await Window(guide, $"{lang}-guide-dead", async () =>
         {
-            await Click(guide, "guide.unsure"); if (session.Bridge.Settings.Left.Dead != GuidedTuning.SafeDead || session.Bridge.Settings.Right.Dead != 0) problems.Add("guide: dead zone " + session.Bridge.Settings.Left.Dead); Picture($"{lang}-guide-anti", (FrameworkElement)guide.Content);
-            await Click(guide, "guide.unsure"); Picture($"{lang}-guide-feel", (FrameworkElement)guide.Content); var chips = First<ChipSelector>(guide, c => c.IsVisible && c.Children.Count == 3 && c.Selected == 1); if (chips == null) problems.Add("guide: no feel");
+            // a stick well held and one off centre, then what the two buttons do
+            var marks = Private<RestMarks[]>(guide, "marks"); marks[0].Marks.AddRange([new(.012, .004), new(-.01, .006), new(.002, -.013), new(-.006, -.004)]); marks[1].Marks.AddRange([new(.06, .02), new(.052, .031), new(.07, .012), new(.058, .04)]);
+            await Task.Delay(120); await Idle(); Picture($"{lang}-guide-marks", (FrameworkElement)guide.Content); await Click(guide, "guide.dead.auto"); double auto = session.Bridge.Settings.Left.Dead; if (auto != GuidedTuning.DeadFor(marks[0].Farthest(Inner.Radial)) || session.Bridge.Settings.Right.Dead != 0) problems.Add("guide: automatic dead zone " + auto);
+            await Task.Delay(120); await Idle(); Picture($"{lang}-guide-auto", (FrameworkElement)guide.Content); Texts(guide, "guide dead"); foreach (var m in marks) m.Reset();
+            await Click(guide, "guide.unsure"); if (session.Bridge.Settings.Left.Dead != GuidedTuning.SafeDead || session.Bridge.Settings.Right.Dead != GuidedTuning.SafeDead) problems.Add("guide: dead zone " + session.Bridge.Settings.Left.Dead); Picture($"{lang}-guide-anti", (FrameworkElement)guide.Content);
+            await Click(guide, "guide.unsure"); Picture($"{lang}-guide-feel", (FrameworkElement)guide.Content); var sides = Private<ChipSelector>(guide, "sides"); foreach (int k in new[] { 2, 0 }) { sides.Select(k); Private<Action<int>>(sides, "Picked")(k); await Idle(); if (k == 2) Picture($"{lang}-guide-both", (FrameworkElement)guide.Content); if (Private<StickView>(guide, "view2").IsVisible != (k == 2)) problems.Add("guide: second stick, choice " + k); } var chips = First<ChipSelector>(guide, c => c.IsVisible && c.Children.Count == 3 && c.Selected == 1); if (chips == null) problems.Add("guide: no feel");
             else { ((Action<int>)typeof(ChipSelector).GetField("Picked", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(chips)!)(0); await Idle(); if (session.Bridge.Settings.Left.Curve != GuidedTuning.Precise) problems.Add("guide: feel not applied"); await Click(guide, "guide.showbefore"); if (session.Bridge.Settings.Left.Curve != 1) problems.Add("guide: before"); await Click(guide, "guide.showafter"); if (session.Bridge.Settings.Left.Curve != GuidedTuning.Precise) problems.Add("guide: after"); }
             await Click(guide, "btn.next"); Picture($"{lang}-guide-shape", (FrameworkElement)guide.Content); await Click(guide, "btn.next"); Picture($"{lang}-guide-save", (FrameworkElement)guide.Content); Texts(guide, "guide"); await Click(guide, "guide.giveup"); if (session.Bridge.Settings != Profile.Default) problems.Add("guide: undo everything");
         });
@@ -80,7 +86,13 @@ internal static class UiCheck
         var zones = new StickView { Width = 300, Height = 300, Marks = [PushMark.Done, PushMark.Done, PushMark.Touched, PushMark.Todo, PushMark.Todo, PushMark.Todo, PushMark.Todo, PushMark.Done] }; zones.Set(new(.1, .7), default, 0, null, false); await Window(new Window { Content = new Border { Child = zones }, Width = 360, Height = 380, Background = Ui.Bg }, $"{lang}-zones");
         // filters on a measured pad, health results with an earlier test
         var side = new StickCal(new(), new(), null, new StickRim([.. Enumerable.Repeat(1.0, StickRim.Count)]), .0021, new StickFilter(true, .0035, false, .14, 24)); session.SaveCalibration("Test", new PadCal(side, side with { Tremble = .0002, Filter = new(false, 0, false, .02, 8) })); session.UpdateProfile(session.Bridge.Settings with { Right = new Stick(Dead: .05) });
-        win.Navigate("calibration"); await Idle(); First<ScrollViewer>(Root, x => x.IsVisible && x.ScrollableHeight > 0)?.ScrollToEnd(); await Idle(); Picture($"{lang}-filters"); Texts(Root, "filters"); if (First<FilterCard>(Root, c => c.IsVisible) == null) problems.Add("filters not shown in the advanced mode");
+        win.Navigate("calibration"); await Idle(); First<ScrollViewer>(Root, x => x.IsVisible && x.ScrollableHeight > 0)?.ScrollToEnd(); await Idle(); if (First<FilterCard>(Root, c => c.IsVisible) is { } filters)
+        {   // one stick with a threshold that is enough, one without filter
+            var watch = Private<TrembleWatch[]>(filters, "watch"); var rnd = new Random(2); double limit = .0035; for (int i = 0; i < 6000; i++) { double N() => (rnd.NextDouble() - .5) * .004; watch[0].Feed(i * .001, new(.004 + N(), .002 + N()), limit); watch[1].Feed(i * .001, new(.3 + N(), -.2 + N()), 0); }
+            var draw = typeof(FilterCard).GetMethod("Draw", BindingFlags.NonPublic | BindingFlags.Instance)!; for (int i = 0; i < 2; i++) { watch[i].Look(6); draw.Invoke(filters, [i, i == 0 ? limit : 0.0]); } if (!watch[0].Quiet || watch[1].Quiet) problems.Add("filters: trembling not told apart"); filters.BringIntoView();
+        }
+        await Idle(); Picture($"{lang}-filters"); Texts(Root, "filters"); if (First<FilterCard>(Root, c => c.IsVisible) == null) problems.Add("filters not shown in the advanced mode");
+        if (First<CalibrationPage>(Root, c => c.IsVisible) is { } page) { typeof(CalibrationPage).GetMethod("RingAgain", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, null); await Idle(); Picture($"{lang}-ring-again"); Texts(Root, "ring again"); typeof(CalibrationPage).GetMethod("ClosePop", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, null); await Idle(); } else problems.Add("no calibration page");
         string key = session.CalPad?.Key ?? ""; new HealthHistory().Add(new(new DateTime(2026, 12, 3, 20, 0, 0), key, "Test", new(.002, .02, .99, .01, 0, .05), new(.002, .02, .99, .01, 0, .05))).Add(new(new DateTime(2026, 12, 25, 20, 0, 0), key, "Test", new(.004, .05, .96, .06, 0, .08), new(.002, .02, 1, .01, .03, .04))).SaveTo(AppPaths.HealthFile);
         win.OnLanguageChanged(lang == "fr" ? "en" : "fr"); win.OnLanguageChanged(lang); win.Navigate("diag"); await Idle(); Picture($"{lang}-health"); Texts(Root, "health"); if (First<TextBlock>(Root, t => t.IsVisible && t.Text.StartsWith("✖ " + Loc.T("hlt.jump.name"))) == null) problems.Add("health: the result is not shown");
     }
