@@ -85,6 +85,10 @@ internal sealed partial class Bridge
 
     void ClosePad() { if (pad != IntPtr.Zero) { StopRumble(); lock (sdlGate) { pumpPad = IntPtr.Zero; SDL.SDL_CloseGamepad(pad); pad = IntPtr.Zero; joystick = IntPtr.Zero; } } }
 
+    /// <summary>The pad as read and what the game gets, up to 250 times a second, for the picture in OBS. Published only while someone watches.</summary>
+    readonly SeqBox<(State Real, State Sent)> watchBox = new(); volatile int watchers;
+    public void Watch(int more) => Interlocked.Add(ref watchers, more);
+    public (State Real, State Sent) Watched => watchBox.Read();
     /// <summary>All stick positions, for the turns of the guided calibration.</summary>
     public readonly StickTap Tap = new();
 

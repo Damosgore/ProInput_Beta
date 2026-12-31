@@ -234,7 +234,7 @@ public sealed record HidHideRestoreResult(bool Complete, bool Changed, List<stri
 /// <summary>What a process that is NOT on the allow-list (a game) can see.</summary>
 public sealed record ProbeXInput(int Slot, uint Packet);
 public sealed record ProbeJoystick(int Id, string Name, ushort Vid, ushort Pid);
-public sealed record ProbeResult(IReadOnlyList<ProbeXInput> XInput, IReadOnlyList<ProbeJoystick> Joysticks)
+public sealed record ProbeResult(IReadOnlyList<ProbeXInput> XInput, IReadOnlyList<ProbeJoystick> Joysticks, IReadOnlyList<ProbeRaw>? Raw = null)
 {
     public static ProbeResult Parse(string json)
     {
@@ -247,9 +247,13 @@ public sealed record ProbeResult(IReadOnlyList<ProbeXInput> XInput, IReadOnlyLis
         if (doc.RootElement.TryGetProperty("joysticks", out var js) && js.ValueKind == JsonValueKind.Array)
             foreach (var e in js.EnumerateArray())
                 j.Add(new(e.GetProperty("id").GetInt32(), e.GetProperty("name").GetString() ?? "", (ushort)e.GetProperty("vid").GetInt32(), (ushort)e.GetProperty("pid").GetInt32()));
-        return new(x, j);
+        List<ProbeRaw>? raw = null; if (doc.RootElement.TryGetProperty("raw", out var rs) && rs.ValueKind == JsonValueKind.Array) { raw = []; foreach (var e in rs.EnumerateArray()) raw.Add(new(e.GetProperty("name").GetString() ?? "", e.GetProperty("count").GetInt32())); }
+        return new(x, j, raw);
     }
 }
+
+/// <summary>A game controller in the list of Raw Input, and how many of its messages another program received in half a second.</summary>
+public sealed record ProbeRaw(string Name, int Count);
 
 /// <summary>Unknown = the check could not be carried out (error, time-out, no data): never shown as a success.</summary>
 public enum VisibilityVerdict { Ok, StillVisible, VirtualMissing, Unknown, Leftover }
@@ -257,6 +261,13 @@ public enum VisibilityVerdict { Ok, StillVisible, VirtualMissing, Unknown, Lefto
 public static class VisibilityCheck
 {
     public const ushort VirtVid = 0x045E, VirtPid = 0x028E;
+
+    /// <summary>Does the real pad still reach other programs through Raw Input? HidHide has no hold on it (its own FAQ says so). Null when it cannot be told: no answer, or a virtual pad with the same numbers.</summary>
+    public static bool? RawSees(ProbeResult? r, PadSignature pad, VirtualPadInfo? virt = null)
+    {
+        virt ??= VirtualPads.Xbox360; if (r?.Raw is not { } raw || pad.Vid == 0 || pad.Vid == virt.Vid && pad.Pid == virt.Pid) return null;
+        return raw.Any(x => x.Count > 0 && x.Name.Contains($"VID_{pad.Vid:X4}&PID_{pad.Pid:X4}", StringComparison.OrdinalIgnoreCase));
+    }
 
     /// <summary>Ok = a single controller is visible. The physical pad is visible if it shows up in XInput slots beyond the virtual one
     /// or in the legacy joystick list with its own VID/PID. A PlayStation virtual pad is no XInput device: it must show up in the joystick list instead,

@@ -15,7 +15,7 @@ internal sealed class DiagPage : Grid
 
     public DiagPage(Session s)
     {
-        session = s; health = new HealthCard(s);
+        session = s; health = new HealthCard(s); Ui.Mark(health, "diag.health");
         check = Ui.Btn(Loc.T("diag.check"), async (_, _) => await Check(), true);
         fix = Ui.Btn(Loc.T("diag.fix"), async (_, _) => await Fix()); fix.Visibility = System.Windows.Visibility.Collapsed;
         var restore = Ui.Btn(Loc.T("diag.restore"), async (_, _) => await Restore());
@@ -51,7 +51,7 @@ internal sealed class DiagPage : Grid
             VisibilityVerdict.Unknown => ("• " + Loc.T("diag.unknown"), Ui.Warn),
             _ => ("• " + Loc.T("diag.virtmissing"), Ui.Warn),
         };
-        detail.Text = Loc.T("diag.xinput", p.XInput.Count) + "\n" + Loc.T("diag.joys", string.Join(" | ", p.Joysticks.Select(j => j.ToString()))) + (v == VisibilityVerdict.Leftover ? "\n" + Session.LeftoverText.How : "");
+        detail.Text = Loc.T("diag.xinput", p.XInput.Count) + "\n" + Loc.T("diag.joys", string.Join(" | ", p.Joysticks.Select(j => j.ToString()))) + (VisibilityCheck.RawSees(p, session.Bridge.Current?.Signature ?? new PadSignature(0, 0, ""), session.Bridge.ActivePad) is { } raw ? "\n" + Loc.T(raw ? "diag.raw.seen" : "diag.raw.none") : "") + (v == VisibilityVerdict.Leftover ? "\n" + Session.LeftoverText.How : "");
         fix.Visibility = v == VisibilityVerdict.StillVisible && session.HidHide != null || v == VisibilityVerdict.Leftover ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
     }
 
@@ -90,7 +90,7 @@ internal sealed class DiagPage : Grid
 
     Task Report() => Run(async () =>
     {
-        string visibility = lastProbe == null ? "not run" : $"{lastVerdict}\nXInput {lastProbe.XInput.Count}\n" + string.Join("\n", lastProbe.Joysticks.Select(j => j.ToString()));
+        string visibility = lastProbe == null ? "not run" : $"{lastVerdict}\nXInput {lastProbe.XInput.Count}\n" + string.Join("\n", lastProbe.Joysticks.Select(j => j.ToString())) + "\nRaw Input\n" + (lastProbe.Raw is { } raw ? string.Join("\n", raw.Select(x => $"{x.Count}  {x.Name}")) : "not known");
         var Sections = await ReportBuilder.CollectAsync(session, visibility);
         // Nothing is written or sent before the person has seen the report: anonymised by default, a detailed version and the profile only on request.
         var win = new ReportPreviewWindow((detailed, profile) => DiagnosticReport.Build(Sections(profile), detailed)) { Owner = Window.GetWindow(this) };

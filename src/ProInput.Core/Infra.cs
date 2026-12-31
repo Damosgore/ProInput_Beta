@@ -7,7 +7,7 @@ public static class AppPaths
     public const string DataFolderName = "RLInputLab";
     /// <summary>Single-instance mutex. Same name as in earlier versions so an old and a new copy can never run together during an update.</summary>
     public const string SingleInstanceName = "RLInputLab.SingleInstance";
-    public const string Version = "0.15.0";
+    public const string Version = "0.16.0";
     public static string Root { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataFolderName);
     public static string Profiles => Path.Combine(Root, "profiles");
     public static string Logs => Path.Combine(Root, "logs");
@@ -17,6 +17,8 @@ public static class AppPaths
     public static string CalibrationsFile => Path.Combine(Root, "calibrations.json");
     /// <summary>Results of the stick health test.</summary>
     public static string HealthFile => Path.Combine(Root, "health.json");
+    /// <summary>Names of the pads and latest results of the resolution test.</summary>
+    public static string TestsFile => Path.Combine(Root, "tests.json");
     /// <summary>Profiles with unsaved changes, set aside while another one is in use.</summary>
     public static string AsideFile => Path.Combine(Root, "aside.json");
     public static string SettingsFile => Path.Combine(Root, "settings.json");
@@ -179,6 +181,7 @@ public sealed record AppSettings
     public DisplaySettings Display { get; init; } = new();
     public UpdateSettings Updates { get; init; } = new();
     public SwitchSettings Switch { get; init; } = new();
+    public OverlaySettings Overlay { get; init; } = new();
 
     // ---- flat shortcuts (never written to the file) ----
     [LegacyFlat] public string Language { get => General.Language; init => General = General with { Language = value }; }

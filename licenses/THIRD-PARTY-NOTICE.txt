@@ -17,6 +17,11 @@ The full licence texts are in this folder.
   DotNet-LICENSE.txt and DotNet-THIRD-PARTY-NOTICES.txt
 - The installer is built with Inno Setup (https://jrsoftware.org/isinfo.php), whose licence allows this use.
 
+The linearity and resolution test follows the published method of Stick Analyzer by John Punch (Gamepadla), MIT License, Copyright (c) 2025 John Punch:
+https://github.com/cakama3a/StickAnalyzer. No file of that project is included.
+
+The pictures of the controllers in the folder overlays (overlay for OBS) are by Claude, included with permission.
+
 Drivers: HidHide installs a kernel driver signed by its authors; HIDMaestro installs a virtual pad driver using a self-signed certificate on first activation.
 HIDUSBF (https://github.com/LordOfMice/hidusbf) is NOT included: its repository carries no licence, so it cannot be redistributed.
 ProInput only detects it and launches the copy the user downloaded.

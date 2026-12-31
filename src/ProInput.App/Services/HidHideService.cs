@@ -164,6 +164,7 @@ internal sealed class HidHideService
         bool ok = true; var absent = new List<string>(); LastVetoes.Clear();
         foreach (var id in DeviceRestart.Filter(instanceIds))
         {
+            if (DeviceRestart.NoDriver(DevNode.State(id).Problem)) { Log.Info($"Not restarted, Windows has no driver for it: {id}"); continue; }
             var outcome = await Task.Run(() => { var o = DevNode.Restart(id, out var d); return (o, d); });
             switch (outcome.o)
             {

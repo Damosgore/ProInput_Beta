@@ -33,7 +33,7 @@ internal static class UiCheck
             win.OnLanguageChanged("en"); await Idle(); await Pages("en150");
             session.SaveSettings(s => s with { Display = s.Display with { TextSize = 100 } }); win.ApplyTextSize(); win.Width = win.MinWidth; win.Height = win.MinHeight; await Idle(); await Pages("small");
             await Outline();
-            foreach (string lang in new[] { "fr", "en" }) { win.OnLanguageChanged(lang); await Idle(); await Tools(lang); }
+            foreach (string lang in new[] { "fr", "en" }) { win.OnLanguageChanged(lang); await Idle(); await Tools(lang); await PadTests(lang); await News(lang); }
             await Banner();
             if (Environment.GetEnvironmentVariable("PROINPUT_CHECK_DOWNLOAD") == "1") await Download();
             if (Environment.GetEnvironmentVariable("PROINPUT_CHECK_SETUP") is { Length: > 0 } setup) { Updater.Start(setup, "fr"); notes.Add("installer started"); }
@@ -59,8 +59,6 @@ internal static class UiCheck
     }
     static async Task Click(DependencyObject from, string key) { if (First<Button>(from, b => b.IsVisible && b.IsEnabled && b.Content as string == Loc.T(key)) is not { } b) { problems.Add($"no button \"{Loc.T(key)}\""); return; } b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Idle(); }
 
-    static T Private<T>(object of, string field) => (T)of.GetType().GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(of)!;
-
     /// <summary>The windows and cards that need more than opening a page: assistant, share code, guided tuning, shortcuts, health results, filters.</summary>
     static async Task Tools(string lang)
     {
@@ -79,6 +77,26 @@ internal static class UiCheck
             else { ((Action<int>)typeof(ChipSelector).GetField("Picked", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(chips)!)(0); await Idle(); if (session.Bridge.Settings.Left.Curve != GuidedTuning.Precise) problems.Add("guide: feel not applied"); await Click(guide, "guide.showbefore"); if (session.Bridge.Settings.Left.Curve != 1) problems.Add("guide: before"); await Click(guide, "guide.showafter"); if (session.Bridge.Settings.Left.Curve != GuidedTuning.Precise) problems.Add("guide: after"); }
             await Click(guide, "btn.next"); Picture($"{lang}-guide-shape", (FrameworkElement)guide.Content); await Click(guide, "btn.next"); Picture($"{lang}-guide-save", (FrameworkElement)guide.Content); Texts(guide, "guide"); await Click(guide, "guide.giveup"); if (session.Bridge.Settings != Profile.Default) problems.Add("guide: undo everything");
         });
+        if (lang == "fr")
+        {
+            var probe = await VisibilityProbe.RunAsync(); notes.Add($"probe: XInput {probe.XInput.Count}, joysticks {probe.Joysticks.Count}, raw {(probe.Raw == null ? "missing" : string.Join(" | ", probe.Raw))}"); if (probe.Raw == null) problems.Add("probe: Raw Input not read");
+        }
+        // overlay: the card, then a real page of the server on this machine
+        {
+            session.SaveSettings(x => x with { Overlay = new OverlaySettings { Enabled = true, Token = OverlaySettings.NewToken() } }); win.OnLanguageChanged(lang == "fr" ? "en" : "fr"); win.OnLanguageChanged(lang); win.Navigate("settings"); await Idle();
+            if (First<OverlayCard>(Root, c => c.IsVisible) is { } card) { card.BringIntoView(); await Idle(); Picture($"{lang}-overlay"); First<ScrollViewer>(Root, x => x.IsVisible && x.ScrollableHeight > 0)?.PageDown(); await Idle(); Picture($"{lang}-overlay-obs"); Texts(Root, "overlay");
+                // one choice at a time: the others stay
+                void Choose(string field, int i) => Private<Action<int>>(Private<ChipSelector>(card, field), "Picked")(i); string Skin() => session.Settings.Overlay.Skin; Choose("pad", 0); Choose("style", 1); if (Skin() != "xbox-blanc-dessin") problems.Add("overlay choice: " + Skin()); ((Action<int>)typeof(ChipSelector).GetField("Picked", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(Private<Border>(card, "toneBox").Child)!)(0); if (Skin() != "xbox-noir-dessin") problems.Add("overlay colour: " + Skin());
+                Choose("pad", 2); if (Skin() != "ps5-noir-dessin") problems.Add("overlay controller: " + Skin()); Choose("pad", 1); Choose("style", 0); if (Skin() != "ps4-noir-3d" || Private<System.Windows.Controls.Image>(card, "picture").Source == null) problems.Add("overlay: " + Skin()); await Idle(); card.BringIntoView(); await Idle(); Picture($"{lang}-overlay-ps4"); } else problems.Add("no overlay card");
+            var o = session.Overlay; if (o.Error != "" || o.Port == 0 || !File.Exists(OverlayServer.PageFile)) problems.Add("overlay: not started, " + o.Error);
+            using (var ws = new System.Net.WebSockets.ClientWebSocket())
+            {
+                using var limit = new CancellationTokenSource(8000); await ws.ConnectAsync(new Uri(o.Preview.Replace("http", "ws")), limit.Token); var buf = new byte[1 << 20]; string frame = ""; int skins = OverlaySkin.LoadAll(OverlayServer.Folder, lang).Count; bool picture = false;
+                while (frame == "") { int n = 0; System.Net.WebSockets.WebSocketReceiveResult r; do { r = await ws.ReceiveAsync(new ArraySegment<byte>(buf, n, buf.Length - n), limit.Token); n += r.Count; } while (!r.EndOfMessage); string t = Encoding.UTF8.GetString(buf, 0, n); if (t[0] != '{') frame = t; else if (t.StartsWith("{\"skin\":")) picture = true; }
+                if (frame != "0,0,0,0,0,0,0" || picture != skins > 0 || o.Pages != 1) problems.Add($"overlay: {frame}, picture {picture} of {skins}, pages {o.Pages}");
+            }
+            session.SaveSettings(x => x with { Overlay = x.Overlay with { Enabled = false } }); await Task.Delay(300); if (o.Pages != 0) problems.Add("overlay: page still served after it was turned off");
+        }
         // unsaved changes go with their profile and come back with it
         session.Store.Save("Essai", Presets.All[3].Profile); session.UpdateProfile(session.Bridge.Settings with { Left = new Stick(Dead: .11) }); session.SaveSettings(x => x with { Switch = x.Switch.WithShortcut(11, "user:Essai").WithGame("RocketLeague.exe", "preset:damos").WithGame("other.exe", "user:Gone") });
         if (!session.SwitchTo("user:Essai") || session.ActiveName != "Essai" || session.Dirty) problems.Add("switch: " + session.ActiveName); if (session.SwitchTo("user:Gone")) problems.Add("switch: a missing profile was found"); if (!session.SwitchTo("preset:native") || session.Bridge.Settings.Left.Dead != .11 || !session.Dirty) problems.Add("switch: unsaved changes lost");
@@ -95,6 +113,56 @@ internal static class UiCheck
         if (First<CalibrationPage>(Root, c => c.IsVisible) is { } page) { typeof(CalibrationPage).GetMethod("RingAgain", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, null); await Idle(); Picture($"{lang}-ring-again"); Texts(Root, "ring again"); typeof(CalibrationPage).GetMethod("ClosePop", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(page, null); await Idle(); } else problems.Add("no calibration page");
         string key = session.CalPad?.Key ?? ""; new HealthHistory().Add(new(new DateTime(2026, 12, 3, 20, 0, 0), key, "Test", new(.002, .02, .99, .01, 0, .05), new(.002, .02, .99, .01, 0, .05))).Add(new(new DateTime(2026, 12, 25, 20, 0, 0), key, "Test", new(.004, .05, .96, .06, 0, .08), new(.002, .02, 1, .01, .03, .04))).SaveTo(AppPaths.HealthFile);
         win.OnLanguageChanged(lang == "fr" ? "en" : "fr"); win.OnLanguageChanged(lang); win.Navigate("diag"); await Idle(); Picture($"{lang}-health"); Texts(Root, "health"); if (First<TextBlock>(Root, t => t.IsVisible && t.Text.StartsWith("✖ " + Loc.T("hlt.jump.name"))) == null) problems.Add("health: the result is not shown");
+    }
+
+    /// <summary>The Test tab with a pad made of numbers: its positions go through the same recording as those of a real one, from the start of a test to its picture.</summary>
+    static async Task PadTests(string lang)
+    {
+        var asym = new StickAsym(.5, .012, -.008, .02, .011, .006); var cal = new StickCal(null, null, asym); session.SaveCalibration("Test", new PadCal(cal, cal)); win.Navigate("measure"); await Idle();
+        if (First<TestPage>(Root, p => p.IsVisible) is not { } page) { problems.Add("the Test tab is not shown"); return; }
+        var rnd = new Random(3); double Noise(double a) => (rnd.NextDouble() - .5) * a; var tests = Private<PadTest[]>(page, "tests"); const BindingFlags Any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance; var snap = session.Bridge.Snapshot with { Connected = true, Reads = 16000 };
+
+        void Drive(int tab, string name, List<(double T, Vec V)> path)
+        {
+            page.Open(tab); var test = tests[tab]; var type = typeof(PadTest); object? Call(string m) => test.GetType().GetMethod(m, Any)!.Invoke(test, null);
+            session.Bridge.Feed.Begin((Action)type.GetField("stopped", Any)!.GetValue(test)!); type.GetProperty("Running", Any)!.SetValue(test, true); Call("Prepare"); type.GetMethod("Layout", Any)!.Invoke(test, null); int half = path.Count * 6 / 10; double from = StickFeed.Now - path[half].T - .05;
+            void Write(IEnumerable<(double T, Vec V)> part) { foreach (var some in part.Chunk(20000)) { foreach (var (t, v) in some) session.Bridge.Tap.Write(v, default, (long)((from + t) * System.Diagnostics.Stopwatch.Frequency)); test.Tick(snap); } Root.UpdateLayout(); }
+            Write(path.Take(half)); Picture($"{lang}-test-{name}-live"); Texts(Root, name + " live"); Thread.Sleep((int)(1000 * Math.Max(0, from + path[^1].T + .05 - StickFeed.Now))); Write(path.Skip(half)); if (session.Bridge.Feed.Idle == false) { problems.Add($"{name}: the test does not end"); test.Cancel(); return; }
+            var sheet = First<TestSheet>(test, x => x.IsVisible); if (sheet == null) { problems.Add($"{name}: no result"); return; } Root.UpdateLayout(); Texts(Root, name); Picture($"{lang}-test-{name}"); Sheet(sheet, $"{lang}-sheet-{name}");
+        }
+        void Sheet(TestSheet sheet, string file) { sheet.UpdateLayout(); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(sheet.Picture())); using var f = File.Create(Path.Combine(folder, file + ".png")); png.Save(f); }
+
+        var path = new List<(double, Vec)>(); double t = 0; for (int i = 0; i < 5600; i++) { t += .001 * (rnd.Next(60) == 0 ? 2 : 1) + Noise(.00012); path.Add((t, new(.8 * Math.Cos(t * 9), .8 * Math.Sin(t * 9)))); } Drive(0, "poll", path);
+
+        path = []; var rest = new Vec(.012, -.007); for (t = 0; t < .9; t += .002) path.Add((t, new(rest.X + Noise(.002), rest.Y + Noise(.002)))); for (double a = 0; a < 2 * Math.PI * 3.1; a += .006, t += .002) { double r = .5 * asym.FactorAt(a) * Math.Min(1, a / .2) + Noise(.002); path.Add((t, new(rest.X + r * Math.Cos(a), rest.Y + r * Math.Sin(a)))); }
+        Drive(1, "ring", path); var zoom = Private<ChipSelector>(tests[1], "zoom"); zoom.Select(2); tests[1].GetType().GetMethod("Draw", Any)!.Invoke(tests[1], null); Root.UpdateLayout(); if (First<TestSheet>(tests[1], x => x.IsVisible) is { } big) Sheet(big, $"{lang}-sheet-ring5"); First<ScrollViewer>(Root, x => x == tests[1])?.ScrollToEnd(); Root.UpdateLayout(); Picture($"{lang}-test-ring-end");
+
+        Private<ChipSelector>(tests[1], "mode").Select(1); zoom.Select(0); path = []; t = 0; for (double a = 0; a < 2 * Math.PI * 3.1; a += .006, t += .002) { double r = Math.Min(1.0 / Math.Max(Math.Abs(Math.Cos(a)), Math.Abs(Math.Sin(a))), 1.06 + .02 * Math.Cos(3 * a)) * Math.Min(1, a / .2); path.Add((t, new(r * Math.Cos(a), r * Math.Sin(a)))); } Drive(1, "edge", path);
+
+        // pushed slowly, let go, at rest a little off centre; then the same on a pad whose positions are farther apart between 60 and 90 %
+        List<(double, Vec)> Pushes(Func<double, double> pad) { var p = new List<(double, Vec)>(); double at = 0; for (int trip = 0; trip < 3; trip++) for (double u = 0; u < 3.4; u += .001, at += .001) { double h = u < .3 ? .06 : u < 2.8 ? .06 + .94 * (u - .3) / 2.5 : u < 3 ? 1 : u < 3.04 ? 1 - .94 * (u - 3) / .04 : .06; if (u is > .3 and < 2.8) h += .012 * Math.Sin(u * 2.3 + trip) * Math.Sin(h * Math.PI); p.Add((at, new(pad(Math.Clamp(h, 0, 1)), .01))); } return p; }
+        Drive(2, "coarse", Pushes(h => { double g = h is > .6 and < .9 ? .0015 : .0005; return Math.Round(h / g) * g; })); if (Private<StepsView>(tests[2], "steps").Visibility != Visibility.Visible) problems.Add("the coarser part of the travel is not shown");
+        // a noisy pad at 8000 Hz that rests a little on the other side of 0, with a name of its own
+        Private<TextBox>(page, "name").Text = "Pad 8K"; List<(double, Vec)> fast = []; double w = 0; for (int trip = 0; trip < 3; trip++) for (double u = 0; u < 3.2; u += .000125, w += .000125) { double h = u < .4 ? -.006 : u < 2.8 ? -.006 + 1.006 * Math.Pow((u - .4) / 2.4, 1 + .15 * trip) : u < 3 ? 1 : -.006; fast.Add((w, new(Math.Round((h + (u is > .4 and < 3 ? 1 : .4) * (Noise(.0011) + Noise(.0011))) * 21500 / 2) / (21500 / 2), .01))); }
+        Drive(2, "8k", fast); Private<TextBox>(page, "name").Text = "Pad 1K"; Drive(2, "line0", Pushes(h => Math.Round((h + Noise(.0014)) * 16384) / 16384));
+        // a pad that says nothing at rest and repeats one position in ten while it moves: two numbers, twice
+        Private<TextBox>(page, "name").Text = "Pad quiet"; List<(double, Vec)> quiet = []; double z = 0; for (int trip = 0; trip < 3; trip++) for (int i = 0; i < 5400; i++, z += .001) { double v = (i - 2200 - (i % 10 == 0 ? 1.1 : 0)) / 2800.0, h = v < 0 ? .015 : v < 1 ? .015 + .985 * Math.Pow(v, 1 + .1 * trip) + .004 * Math.Sin(v * 180) * Math.Sin(v * Math.PI) : i < 5200 ? 1 : .015; quiet.Add((z, new(Math.Round(Math.Min(1, h) * 7850) / 7850, 0))); }
+        Drive(2, "quiet0", quiet); Drive(2, "quiet", quiet); if (!Private<LinearResult>(tests[2], "result").Frozen) problems.Add("the pad frozen at rest is not said"); Private<TextBox>(page, "name").Text = "Pad 1K";
+        path = Pushes(h => Math.Round((h + Noise(.0016)) * 16384) / 16384);
+        Drive(2, "line", path); if (Private<StepsView>(tests[2], "steps").Visibility == Visibility.Visible) problems.Add("an even pad shows the graph of the steps"); First<ScrollViewer>(Root, x => x == tests[2])?.ScrollToEnd(); Root.UpdateLayout(); Picture($"{lang}-test-line-end"); 
+        // nobody touches the pad: one axis three times as loud, partly a steady 800 Hz; then a pad that says nothing
+        void Still(string name, Func<double, Vec> l, Func<double, Vec> r)
+        {
+            page.Open(3); var test = tests[3]; var type = typeof(PadTest); session.Bridge.Feed.Begin((Action)type.GetField("stopped", Any)!.GetValue(test)!); type.GetProperty("Running", Any)!.SetValue(test, true); test.GetType().GetMethod("Prepare", Any)!.Invoke(test, null); type.GetMethod("Layout", Any)!.Invoke(test, null); double from = StickFeed.Now - 11;
+            for (int i = 0; i < 88000; i++) { double at = i / 8000.0; session.Bridge.Tap.Write(l(at), r(at), (long)((from + at) * System.Diagnostics.Stopwatch.Frequency)); if (i % 16000 == 15999) { if (i == 47999) { session.Bridge.Feed.Drain((t, a, b) => { if (t < from + at + .001) test.GetType().GetMethod("Feed", Any)!.Invoke(test, [t, a, b]); }); test.GetType().GetMethod("Advance", Any)!.Invoke(test, [snap, 0.0]); Root.UpdateLayout(); Picture($"{lang}-test-{name}-live"); Texts(Root, name + " live"); } else session.Bridge.Feed.Drain((t, a, b) => { if (t < from + at + .001) test.GetType().GetMethod("Feed", Any)!.Invoke(test, [t, a, b]); }); } }
+            test.Tick(snap); if (!session.Bridge.Feed.Idle) { problems.Add($"{name}: the test does not end"); test.Cancel(); return; } Root.UpdateLayout(); if (First<TestSheet>(test, x => x.IsVisible) is not { } sheet) { problems.Add($"{name}: no result"); return; } Texts(Root, name); Picture($"{lang}-test-{name}"); Sheet(sheet, $"{lang}-sheet-{name}");
+        }
+        double Q(double v) => Math.Round(v * 10800) / 10800; double Near0() => Noise(.0004) + Noise(.0004) + Noise(.0004); Still("noise", at => new(Q(-.0125 + 2 * Near0() + .0004 * Math.Sin(2 * Math.PI * 800 * at)), Q(.002 + Near0())), at => new(Q(.006 + Near0()), Q(-.003 + Near0())));
+        if (Private<NoiseResult>(tests[3], "result").Loudest() is not { Axis: 0 }) problems.Add("noise: the loud axis is not told");
+        First<ScrollViewer>(Root, x => x == tests[3])?.ScrollToEnd(); Root.UpdateLayout(); Picture($"{lang}-test-noise-end"); Still("still", at => new(-.0125, .002), at => new(.006, -.003));
+        // a dead zone hides the noise of both sticks; then the left one held aside by a rubber band
+        Still("zone", _ => default, _ => default); if (!Private<NoiseResult>(tests[3], "result").AnyHidden || !Private<HeldCard>(tests[3], "held").IsVisible) problems.Add("noise: the dead zone is not told"); tests[3].Tick(snap with { Raw = new State(new(-.16, .19), new(.04, 0), 0, 0, 0) }); tests[3].ScrollToTop(); Root.UpdateLayout(); Picture($"{lang}-test-zone-card"); Texts(Root, "held card");
+        Still("held", at => new(Q(-.16 + Near0()), Q(.19 + Near0())), _ => default); if (!Private<NoiseResult>(tests[3], "result").AnyHeld) problems.Add("noise: the held stick is not told"); page.Open(4); await Idle(); Picture($"{lang}-test-app"); Texts(Root, "test app"); page.Open(0);
     }
 
     // a window is drawn with what holds its content: the content has a margin of its own
@@ -125,6 +193,19 @@ internal static class UiCheck
             }
             if (win.Tour != null) problems.Add($"{setup} {page}: the tour does not end"); else if (!Tours.Seen(session.Settings.Display.ToursSeen, page)) problems.Add($"{setup} {page}: not remembered as seen");
         }
+    }
+
+    /// <summary>Someone who followed the tours of an earlier version: only the new bubbles, once.</summary>
+    static async Task News(string lang)
+    {
+        string Seen() => session.Settings.Display.ToursSeen; var on = typeof(MainWindow).GetField("started", BindingFlags.NonPublic | BindingFlags.Instance)!; bool was = (bool)on.GetValue(win)!; on.SetValue(win, true); win.Width = 1020; win.Height = 760; session.SaveSettings(x => x with { AdvancedMode = false, Display = x.Display with { ToursSeen = "home,tuning,calibration,profiles,measure,diag,settings,macros" } }); session.NotifyModeChanged();
+        foreach (var (page, count) in new[] { ("tuning", 1), ("profiles", 3), ("diag", 1), ("measure", 3), ("calibration", 0), ("settings", 0) })
+        {
+            win.Navigate("home"); await Idle(); win.Navigate(page); await Idle(); if ((win.Tour?.Count ?? 0) != count) { problems.Add($"news {page}: {win.Tour?.Count ?? 0} bubbles, {count} expected"); win.Tour?.Close(false); continue; } if (win.Tour is not { } tour) continue;
+            Picture($"{lang}-news-{page}"); Texts(Root, "news " + page); for (int i = 0; i < count; i++) { if (tour.Layout.Hole == null) problems.Add($"news {page} {tour.Current.Id}: nothing to point at"); tour.Go(1); await Idle(); } if (win.Tour != null || !Seen().Contains(page + "@1")) problems.Add($"news {page}: not remembered, {Seen()}"); win.Navigate("home"); await Idle(); win.Navigate(page); await Idle(); if (win.Tour != null) { problems.Add($"news {page}: shown twice"); win.Tour.Close(false); }
+        }
+        // what only the advanced mode shows waits for it
+        session.SaveSettings(x => x with { AdvancedMode = true }); session.NotifyModeChanged(); await Idle(); win.Navigate("home"); await Idle(); win.Navigate("calibration"); await Idle(); if (win.Tour is not { Count: 1 } late) problems.Add("news calibration: not offered in the advanced mode"); else { Picture($"{lang}-news-calibration"); late.Close(true); } on.SetValue(win, was);
     }
 
     /// <summary>The open lists are separate windows: they must follow the text size too.</summary>

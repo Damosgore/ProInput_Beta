@@ -10,6 +10,8 @@ internal sealed class StickFeed(Bridge bridge)
 
     /// <summary>Nobody is measuring: a view that only shows what the stick does may take it.</summary>
     public bool Idle => stop == null;
+    /// <summary>Positions the interface was too late to take, since the start of the program.</summary>
+    public int Lost => bridge.Tap.Lost;
 
     /// <param name="stopped">Called when another measurement takes over.</param><param name="hz">Reads a second wanted meanwhile (0 = as usual).</param>
     public void Begin(Action stopped, int hz = 0)

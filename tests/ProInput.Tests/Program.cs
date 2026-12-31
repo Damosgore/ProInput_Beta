@@ -337,6 +337,28 @@ Test("as many vibrations as the number of the profile", () =>
     var c = s with { Lines = [11, 3, 13, 14] }; c = c.WithShortcut(12, "").WithShortcut(3, "user:B"); True(c.NumberOf("user:B") == 2, "own button"); True(new SwitchSettings { Shortcuts = [new(2, "a"), new(11, "b")] }.Rows() is [11, 2, 13, 14], "saved by an earlier version"); True(s != s with { Lines = [1, 2, 3, 4] });
     var back = Json.Deserialize<AppSettings>(new AppSettings { Switch = c }.ToJson())!; True(back.Switch == c, "saved");
 });
+Test("overlay for OBS: state of the pad, requests, frames, pictures", () =>
+{
+    string full = OverlayFeed.Frame(new(.5, 1), new(-1, -.25), .2, 1, 1u | 1u << 9 | 1u << 11 | 1u << 5 | 1u << 20);
+    True(full == $"500,-1000,-1000,250,200,1000,{1 | 1 << 4 | 1 << 12 | 1 << 16 | 1 << 17}", full); True(OverlayFeed.Frame(default, default, 0, 0, 0) == "0,0,0,0,0,0,0", "neutral, no minus zero");
+    for (int b = 0; b <= 14; b++) True(System.Numerics.BitOperations.PopCount(uint.Parse(OverlayFeed.Frame(default, default, 0, 0, 1u << b).Split(',')[6])) == 1, "button " + b);
+    string Head(string path, string host, string more = "") => $"GET {path} HTTP/1.1\r\nHost: {host}\r\n{more}"; const string ws = "Upgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n";
+    True(OverlayFeed.Parse(Head("/abc/", "127.0.0.1:47873", ws), 47873) is ("/abc/", "dGhlIHNhbXBsZSBub25jZQ==") && OverlayFeed.Parse(Head("/abc/", "localhost:47873"), 47873) is ("/abc/", ""));
+    True(OverlayFeed.Parse(Head("/abc/", "evil.example:47873", ws), 47873) == null && OverlayFeed.Parse(Head("/abc/", "127.0.0.1:80"), 47873) == null && OverlayFeed.Parse("POST / HTTP/1.1", 47873) == null && OverlayFeed.Parse("", 47873) == null, "anything else is refused");
+    True(OverlayFeed.Accept("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", "example of the standard (RFC 6455)");
+    foreach (int n in new[] { 0, 125, 126, 65535, 65536, 200000 }) { var f = OverlayFeed.Pack(new string('a', n)); int len = f[1] < 126 ? f[1] : f[1] == 126 ? f[2] << 8 | f[3] : (int)System.Buffers.Binary.BinaryPrimitives.ReadInt64BigEndian(f.AsSpan(2)); int at = f[1] < 126 ? 2 : f[1] == 126 ? 4 : 10; True(f[0] == 0x81 && len == n && f.Length == at + n, "length " + n); }
+    string dir = Path.Combine(Path.GetTempPath(), "proinput-skins-" + Guid.NewGuid().ToString("N")); True(OverlaySkin.LoadAll(dir, "fr").Count == 0, "no folder"); Directory.CreateDirectory(dir);
+    try
+    {
+        File.WriteAllText(Path.Combine(dir, "b.json"), """{"name":{"fr":"Deux","en":"Two"},"order":2,"accent":"#52dc4e","W":10,"H":5}"""); File.WriteAllText(Path.Combine(dir, "z.json"), """{"name":{"en":"One"},"order":1,"accent":"#000000","W":1,"H":1}""");
+        File.WriteAllText(Path.Combine(dir, "bad.json"), "{"); File.WriteAllText(Path.Combine(dir, "colour.json"), """{"name":{"en":"x"},"accent":"red","W":1,"H":1}""");
+        True(OverlaySkin.LoadAll(dir, "fr").All(k => k is { Pad: "", Tone: "", Style: "" })); OverlaySkin K(string pad, string tone, string style) => new($"{pad}-{tone}-{style}", "", "#ffffff", 1, 1, "", pad, tone, style);
+        var some = new[] { K("xbox", "noir", "3d"), K("xbox", "noir", "dessin"), K("xbox", "blanc", "3d"), K("ps5", "blanc", "3d"), K("ps5", "blanc", "dessin") }; True(OverlaySkin.Nearest(some, "xbox", "noir", "dessin")!.Id == "xbox-noir-dessin" && OverlaySkin.Nearest(some, "ps5", "noir", "dessin")!.Id == "ps5-blanc-dessin" && OverlaySkin.Nearest(some, "xbox", "blanc", "dessin")!.Pad == "xbox" && OverlaySkin.Nearest(some, "ps4", "noir", "3d") == null);
+        var l = OverlaySkin.LoadAll(dir, "fr"); True(l.Count == 2 && l[0] is { Id: "z", Name: "One" } && l[1] is { Id: "b", Name: "Deux", Width: 10 } && l[1].Picture.EndsWith("b.png"));
+    }
+    finally { Directory.Delete(dir, true); }
+    True(OverlaySettings.NewToken() is { Length: 32 } t && t != OverlaySettings.NewToken() && !new AppSettings().Overlay.Enabled, "off by default"); var o = new OverlaySettings { Enabled = true, Skin = "b", Accent = "#ffffff", Real = true, Token = "k" }; True(Json.Deserialize<AppSettings>(new AppSettings { Overlay = o }.ToJson())!.Overlay == o);
+});
 Test("no xinput = virtual missing", () => True(VisibilityCheck.Evaluate(Probe(0), pad) == VisibilityVerdict.VirtualMissing));
 Test("real Xbox 360 pad source: need two entries to be a duplicate", () =>
 {
@@ -1572,7 +1594,7 @@ Test("position tap: everything in order, nothing while off, late reader", () =>
 {
     var t = new StickTap(); t.Write(new(1, 1), default); True(!t.TryRead(out _, out _), "off"); t.On = true;
     for (int i = 0; i < 100; i++) t.Write(new(i, 0), new(0, i)); int n = 0; while (t.TryRead(out var l, out var r)) { True(l.X == n && r.Y == n); n++; } True(n == 100);
-    for (int i = 0; i < 20000; i++) t.Write(new(i, 0), default); n = 0; while (t.TryRead(out var l, out _)) { True(l.X == n); n++; } True(n == 8192, "full: the newest are dropped");
+    for (int i = 0; i < 40000; i++) t.Write(new(i, 0), default); n = 0; while (t.TryRead(out var l, out _)) { True(l.X == n); n++; } True(n == 32768 && t.Lost == 40000 - 32768, "full: the newest are dropped");
     t.Write(new(5, 5), default); t.On = false; t.On = true; True(!t.TryRead(out _, out _), "a new recording starts empty");
     long got = 0, bad = 0; var w = Task.Run(() => { for (int i = 1; i <= 300000; i++) { t.Write(new(i, i), new(i, i)); if (i % 500 == 0) Thread.Yield(); } }); double prev = 0;
     while (!w.IsCompleted || got == 0) while (t.TryRead(out var l, out var r)) { got++; if (l.X != l.Y || l != r || l.X <= prev) bad++; prev = l.X; } True(bad == 0 && got > 0, $"two threads: {bad} bad of {got}");
@@ -1600,8 +1622,14 @@ Test("tour: every bubble has its texts, no text is left over", () =>
 });
 Test("tour: pages already shown", () =>
 {
-    string s = Tours.Add(Tours.Add("", "home"), "tuning"); True(s == "home,tuning" && Tours.Add(s, "home") == s && Tours.Seen(s, "tuning") && !Tours.Seen(s, "diag") && !Tours.Seen("", "home") && !Tours.AllSeen(s));
-    foreach (var k in Tours.All.Keys) s = Tours.Add(s, k); True(Tours.AllSeen(s));
+    string s = Tours.Add(Tours.Add("", "home"), "settings"); True(s == "home,settings"); s = Tours.Add("home", "tuning"); True(s == "home,tuning,tuning@1" && Tours.Add(s, "home") == s && Tours.Seen(s, "tuning") && !Tours.Seen(s, "diag") && !Tours.Seen("", "home") && !Tours.AllSeen(s));
+    foreach (var k in Tours.All.Keys) s = Tours.Add(s, k); True(Tours.AllSeen(s) && Tours.All.Keys.All(k => Tours.Pending(s, k).Length == 0));
+    // the first time everything; for someone who followed the tour of an earlier version, only the bubbles added since, once
+    foreach (var (page, steps) in Tours.All)
+    {
+        True(Tours.Pending("", page).Length == steps.Length && Tours.Pending("other", page).Length == steps.Length); var news = Tours.Pending("home,x," + page, page); True(news.SequenceEqual(steps.Where(q => q.Since > 0)), page); True(Tours.Pending(Tours.Add("x," + page, page), page).Length == 0, page); True(steps.Select(q => q.Id).Distinct().Count() == steps.Length, page);
+    }
+    True(Tours.Pending("tuning", "tuning") is [{ Id: 15 }] && Tours.Pending("profiles", "profiles").Select(q => q.Id).SequenceEqual([3, 5, 6]) && Tours.Pending("home", "home").Length == 0 && Tours.Pending("", "nope").Length == 0);
 });
 Test("tour: the bubble stays in the window and beside what it explains", () =>
 {
@@ -1807,6 +1835,228 @@ Test("the assistant opens at the right step", () =>
     True(SetupFlow.Next(false, false, false, false) == SetupStep.Install && SetupFlow.Next(true, false, false, false) == SetupStep.Install && SetupFlow.Next(false, true, true, false) == SetupStep.Install, "both are needed");
     True(SetupFlow.Next(true, true, false, false) == SetupStep.Restart && SetupFlow.Next(true, true, true, true) == SetupStep.Restart && SetupFlow.Next(true, true, true, false) == SetupStep.Pad); True(SetupFlow.Complete(true, true, true, false) && !SetupFlow.Complete(true, true, false, false));
     var now = new DateTime(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc); var boot = SetupFlow.Boot(now, 3600_000); True(boot.Hour == 11 && SetupFlow.StillPending(boot, SetupFlow.Boot(now.AddHours(2).AddSeconds(20), 3 * 3600_000)) && !SetupFlow.StillPending(boot, SetupFlow.Boot(now.AddHours(2), 60_000)) && !SetupFlow.StillPending(null, boot));
+});
+
+// ---- the Test tab: simulated pads ----
+Test("polling: rate, regularity, lost reports, pauses of the hand", () =>
+{
+    var rnd = new Random(4); var c = new PollingCapture(); double t = 0; int i = 0; void Say(double dt) { t += dt; c.Feed(t, new(++i * 1e-5, 0), default); c.Feed(t + dt * .3, new(i * 1e-5, 0), default); }
+    for (int k = 0; k < 5000; k++) Say(.001 + (rnd.NextDouble() - .5) * .0001); var r = c.Result()!; Near(r.MedianHz, 1000, 5); Near(r.MeanHz, 1000, 5); True(r.Steady > .999 && r.Doubled == 0 && r.Deviation < .04, "a clean pad");
+    Say(.3); Say(.001); True(c.Result()!.Max < 2, "a pause of the hand is not a gap of the pad");
+    c.Reset(); for (int k = 0; k < 8000; k++) Say(k % 10 == 0 ? .00025 : .000125); r = c.Result()!; Near(r.MedianHz, 8000, 1); Near(r.Doubled, .1, .002); Near(r.MeanHz, 7272, 10); True(r.Histogram(20, .5).Sum() == r.Count);
+    c.Reset(); for (int k = 0; k < 50; k++) Say(.001); True(c.Result() == null, "too short");
+});
+
+static CircleCapture Turned(bool ring, Func<double, double> edge, Vec rest, Random rnd, double noise = 0, double turns = 3.3)
+{
+    var c = new CircleCapture(ring); c.Start(); double t = 0; for (; t < 1; t += .002) c.Feed(t, rest);
+    for (double a = 0; a < turns * 2 * Math.PI; a += .008, t += .001) { double k = Math.Min(1, a / .3), r = edge(a) * k + noise * (rnd.NextDouble() - .5); if (c.Feed(t, new(rest.X + r * Math.Cos(a), rest.Y + r * Math.Sin(a)))) break; }
+    return c;
+}
+
+Test("circularity with a ring: as much outside as inside, defect and offset found", () =>
+{
+    var rnd = new Random(5); var rest = new Vec(.02, -.01); var c = Turned(true, a => .5 * (1 + .03 * Math.Cos(2 * a)), rest, rnd, .001); True(c.Phase == CirclePhase.Done, "three turns"); Near(c.Center.X, .02, 1e-9);
+    var r = CircleResult.From(c.Outline(), c.Center)!; Near(r.Perfect, .5, .003); Near(r.Out, .03, .003); Near(r.In, .03, .003); Near(r.Mean, .0191, .0015); Near(r.Rms, .0212, .0015); True(r.Offset < .003 && c.Repeat() < .003);
+    True(Math.Min(Math.Abs(r.OutAt % 180), 180 - r.OutAt % 180) < 12, "wider on the left and right"); double area = r.Radii.Sum(v => v * v - r.Perfect * r.Perfect); Near(area, 0, 1e-9);
+    // a perfect ring seen from a stick that rests 4 % aside: a defect from the rest position, none from the middle of the outline
+    var o = Enumerable.Range(0, 120).Select(i => new Vec(.02 + .5 * Math.Cos(CircleResult.Angle(i)), .5 * Math.Sin(CircleResult.Angle(i)))).ToArray();
+    r = CircleResult.From(o, default)!; Near(r.Offset, .04, .001); Near(r.Out, .04, .002); Near(r.OutAt, 0, 6 + 360 * (r.OutAt > 180 ? 1 : 0)); var s = CircleResult.From(o, default, true)!; True(s.Mean < .001 && s.Out < .001);
+});
+
+Test("circularity on the edge: compared with 1 as the websites do; nothing before three turns", () =>
+{
+    var rnd = new Random(6); var c = Turned(false, a => 1.08, default, rnd); var r = CircleResult.From(c.Outline(), default, false, 1)!; Near(r.Mean, .08, .001); Near(r.Out, .08, .001); True(r.In == 0);
+    c = Turned(false, a => Math.Min(1 / Math.Abs(Math.Cos(a)), 1 / Math.Abs(Math.Sin(a))), default, rnd); True(c.Phase == CirclePhase.Done, "a square outline"); r = CircleResult.From(c.Outline(), default, false, 1)!; Near(r.Out, .414, .03);
+    c = Turned(true, a => .5, default, rnd, 0, 2.5); True(c.Phase == CirclePhase.Turns && c.TurnsDone is > 2.2 and < 2.6); c = new CircleCapture(true); c.Start(); for (double t = 0; t < 3; t += .01) c.Feed(t, new(.6, 0)); True(c.Phase == CirclePhase.Rest, "held away from the centre: no rest");
+});
+
+// one pad: 'bits' over the whole axis, 'pad' = what it does to the travel; a hand that goes from the centre to the end and back
+static LinearResult? Pushed(int bits, Func<double, double> pad, double seconds, double shake, Random rnd, Action<LinearCapture>? look = null)
+{
+    var c = new LinearCapture(); c.Start(0); double unit = 2 / Math.Pow(2, bits), t = 0; bool end = false;
+    for (int trip = 0; trip < 3 && !end; trip++)
+        for (double u = 0; u < 2 * seconds + 1.0 && !end; u += .001, t += .001)
+        {
+            double h = u < .2 ? 0 : u < seconds + .2 ? (u - .2) / seconds : u < seconds + .6 ? 1 : u < 2 * seconds + .6 ? 1 - (u - seconds - .6) / seconds : 0; if (h is > 0 and < 1) h += shake * Math.Sin(u * 9);
+            end = c.Feed(t, new(Math.Round(Math.Clamp(pad(Math.Max(0, h)), 0, 1) / unit) * unit, .01 * rnd.NextDouble()));
+        }
+    look?.Invoke(c); return c.Result();
+}
+
+Test("linearity: straight pad, curved pad, shaking hand", () =>
+{
+    var rnd = new Random(7); var r = Pushed(12, h => h, 2.5, 0, rnd)!; True(r.Passes.Length == 3 && r.Shown.Linearity > 99.5, $"{r.Shown.Linearity}"); Near(r.Shown.Seconds, 2.5 * .985, .05); True(r.Shown.Tremor < .02, $"tremor {r.Shown.Tremor}");
+    var curved = Pushed(12, h => h * h * .5 + h * .5, 2.5, 0, rnd)!; True(curved.Shown.Linearity < 90, $"{curved.Shown.Linearity}"); var shaken = Pushed(12, h => h, 2.5, .01, rnd)!; True(shaken.Shown.Linearity is < 99.2 and > 95, $"shaken {shaken.Shown.Linearity}");
+    // the formula itself, on three points: distances 0, 10 %, 0 of the travel
+    var p = LinearCapture.Pass([(0, 0), (1, .6), (2, 1)]); Near(p.OffMax, .1, 1e-9); Near(p.Linearity, 100 - 150 * (.4 * .1 / 3 + .06), 1e-6);
+    True(Pushed(12, h => h, 1.8, 0, rnd, c => True(c.Refused == PushFault.Quick && c.Done == 0 && c.Lasted is > 1.6 and < 1.8)) == null, "too quick"); True(Pushed(12, h => h, 4.6, 0, rnd, c => True(c.Refused == PushFault.Slow && c.Done == 0)) == null, "too slow");
+});
+
+Test("real resolution: the same whatever the speed, the pace of the pad and the hand", () =>
+{
+    LinearResult Noisy(double hz, double noise, double seconds, int bits = 15, int smooth = 1, double hand = .0015)
+    {
+        var rnd = new Random(9); var c = new LinearCapture(); c.Start(0); double unit = 2 / Math.Pow(2, bits), t = 0; var last = new Queue<double>(); double Normal() => Math.Sqrt(-2 * Math.Log(1 - rnd.NextDouble())) * Math.Cos(2 * Math.PI * rnd.NextDouble());
+        for (int trip = 0; trip < 3; trip++) for (double u = 0; u < seconds + 1; u += 1 / hz, t += 1 / hz)
+        {
+            double h = u < .3 ? 0 : u < seconds + .3 ? (u - .3) / seconds : u < seconds + .6 ? 1 : 0; if (h is > 0 and < 1) h += hand * Math.Sin(2 * Math.PI * 9 * u) * Math.Min(1, h * 10); last.Enqueue(Normal()); if (last.Count > smooth) last.Dequeue();
+            c.Feed(t, new(Math.Round(Math.Clamp(h + noise * last.Sum() / Math.Sqrt(smooth), -1, 1) / unit) * unit, 0));
+        }
+        return c.Result()!;
+    }
+    // 0.07 % of noise is worth a step of 0.07 % x root of 12: 825 positions from edge to edge
+    foreach (double hz in new[] { 1000, 8000 }) foreach (double s in new[] { 2.1, 3, 4.1 }) { var r = Noisy(hz, .0007, s); True(r.PerAxis > 25000 && !r.Limited); Near(r.Real, 825, 40); }
+    Near(Noisy(8000, .0007, 2.1, smooth: 8).Real, Noisy(8000, .0007, 4.1, smooth: 8).Real, 40); Near(Noisy(8000, .0003, 3).Real, 1925, 90); Near(Noisy(1000, .0003, 3).Real, 1925, 110);
+    // without noise: what the pad sends
+    foreach (int bits in new[] { 8, 10, 11, 12 }) foreach (double s in new[] { 2.1, 4.1 }) Near(Noisy(1000, 0, s, bits).Real, Math.Pow(2, bits), Math.Pow(2, bits) * .05);
+    // the method of Line, compared with an independent run of its published filter on the same kind of signal: 0.044 % of noise, 8000 states a second, 2.95 s: about 2950
+    var a = Noisy(8000, .00044, 3); True(a.AsLine is > 2600 and < 3300, $"{a.AsLine:0}"); Near(a.Real, 1312, 70); True(a.RealMin <= a.Real && a.Real <= a.RealMax && a.RealMax < a.RealMin * 1.12, $"{a.RealMin:0} {a.RealMax:0}");
+    // a pad with little noise: as many as the states it sends, whatever its fineness
+    Near(Noisy(1000, .0001, 2.7).AsLine, 2700, 200);
+});
+
+Test("equal time: a fast noisy pad and a slow quiet one compared over the same millisecond; noise at rest", () =>
+{
+    LinearResult Run(double hz, double noise, double atRest, int bits = 15)
+    {
+        var rnd = new Random(21); var c = new LinearCapture(); c.Start(2); double unit = 2 / Math.Pow(2, bits), t = 0; double Normal() => Math.Sqrt(-2 * Math.Log(1 - rnd.NextDouble())) * Math.Cos(2 * Math.PI * rnd.NextDouble());
+        for (int trip = 0; trip < 3; trip++) for (double u = 0; u < 4; u += 1 / hz, t += 1 / hz) { double h = u < .6 ? .01 : u < 3.4 ? .01 + .99 * (u - .6) / 2.8 : u < 3.6 ? 1 : .01; c.Feed(t, new(-Math.Round((h + (u is < .6 or > 3.6 ? atRest : noise) * Normal()) / unit) * unit, 0)); }
+        return c.Result()!;
+    }
+    var fast = Run(8000, .00048, .0002); Near(fast.Every, .000125, .000008); True(fast.Group == 8, $"{fast.Group}"); Near(fast.Real, 1203, 40); Near(fast.Even, 1203 * Math.Sqrt(8), 200); Near(fast.Rest, .0002, .00002); Near(fast.Noise, .00048, .00002);
+    var slow = Run(1000, .00015, .00015); True(slow.Group == 1 && slow.Even == slow.Real, "one reading in a millisecond: the same figure"); Near(slow.Every, .001, .00002); Near(slow.Rest, .00015, .00003);
+    var clean = Run(8000, 0, 0, 11); True(clean.Even == clean.Real, "the step is the limit: averaging brings nothing"); True(clean.Rest == 0, "a silent pad");
+});
+
+Test("resolution: neither the hand nor an uneven pace of the pad changes it; a pad frozen at rest is said", () =>
+{
+    // as measured on real pads: steps that shrink towards the edge, one report in ten that repeats the last position, nothing sent at rest; or 0.034 % of noise at 8000 a second
+    LinearResult Run(double hz, double noise, double seconds, double shake, double hitch, Func<double, double> sent, double rest = 2.5)
+    {
+        var rnd = new Random(5); var c = new LinearCapture(); c.Start(2); double t = 0, late = 0; int n = 0; double Normal() => Math.Sqrt(-2 * Math.Log(1 - rnd.NextDouble())) * Math.Cos(2 * Math.PI * rnd.NextDouble()); True(c.Rested == 0);
+        for (int trip = 0; trip < 3; trip++) for (double u = 0; u < rest + seconds + .4; u += 1 / hz, t += 1 / hz, n++)
+        {
+            if (hitch > 0) late = n % 10 == 0 ? .0011 : Math.Max(0, late - hitch); double v = u - rest - late, h = v < 0 ? .015 : v < seconds ? .015 + .985 * v / seconds : v < seconds + .2 ? 1 : .015; if (h is > .015 and < 1) h += shake * Math.Sin(2 * Math.PI * 11 * v) * Math.Min(1, h * 8);
+            c.Feed(t, new(-Math.Round(sent(Math.Min(1, h + noise * Normal())) * 32767) / 32767, .003)); if (trip == 1 && v is > -.02 and < 0) True(rest < 1 || c.Rested is > 2.4 and < 2.8, $"{c.Rested}");
+        }
+        return c.Result()!;
+    }
+    // 2 / (0.00034 x root of 12) = 1698
+    foreach (double s in new[] { 2.2, 3.8 }) foreach (double shake in new[] { 0, .004 }) { var r = Run(8000, .00034, s, shake, 0, h => Math.Round(h * 10800) / 10800); Near(r.Real, 1698, 50); Near(r.Even, 1698 * Math.Sqrt(8), 330); Near(r.PerAxis, 21600, 500); Near(r.Moving, 1698, 180); True(!r.Frozen && !r.Limited && r.Sure == r.Real, $"{r.Moving:0}"); }
+    // steps from 5.7 to 3.1 units of 32767: 15 400 positions from edge to edge
+    const double A = 5.7 / 32767, B = 3.1 / 32767; double k = Math.Log(B / A); double Shrink(double h) { double i = Math.Round((1 - Math.Exp(-k * h)) / (k * A)); return -Math.Log(1 - i * k * A) / k; } double all = 2 * (1 - Math.Exp(-k)) / (k * A);
+    foreach (double s in new[] { 2.2, 3.8 }) { var r = Run(1000, 0, s, .004, .0002, Shrink); Near(r.PerAxis, all, all * .03); True(r.Real == r.PerAxis && r.Rest == 0 && !r.Limited && r.Frozen == (r.Moving < .7 * r.Real) && (s > 3 || r.Frozen && r.Sure == r.Moving) && r.Coarse() == null, $"{r.Real:0} {r.Rest} {r.Moving:0} {r.Limited} {r.Coarse()}"); True(r.Moving > 2500 && r.Moving < .8 * r.Real, $"{r.Moving:0}"); }
+    // never let go: said, and measured while moving
+    var held = Run(8000, .00034, 3, 0, 0, h => Math.Round(h * 10800) / 10800, .02); True(double.IsNaN(held.Rest), $"{held.Rest}"); Near(held.Real, 1698, 180);
+});
+
+Test("the push shown runs between the two others, whatever its linearity", () =>
+{
+    LinearPass Bent(double by) => LinearCapture.Pass([.. Enumerable.Range(0, 501).Select(i => (i * .005, i / 500.0 + by * Math.Sin(i / 500.0 * Math.PI)))]);
+    var r = LinearResult.From([Bent(.02), Bent(.15), Bent(-.2)], [], 1, 0, []); Near(r.Shown.OffMax, .02, .001); r = LinearResult.From([Bent(.12), Bent(.03), Bent(.2)], [], 1, 0, []); Near(r.Shown.OffMax, .12, .001);
+});
+
+Test("latest tests: kept per pad, stick and direction; middle and range; file", () =>
+{
+    var b = new TestBook(); string g7 = TestBook.PadOf("id:045E:028E", " G7 Pro "), vader = TestBook.PadOf("id:045E:028E", "Vader 5S"); True(g7 == TestBook.PadOf("id:045E:028E", "g7 pro") && g7 != vader, "two pads with the same identity, told apart by their names");
+    double[] real = [1641, 1314, 1434, 1201, 1388, 1573, 2209, 1658, 1894, 1842, 1700, 1600]; foreach (var v in real) b.Add(new(g7, 0, 2, DateTime.Now, 80, v, v * 2, 3000, v, TestRun.Now)); b.Add(new(vader, 0, 2, DateTime.Now, 90, 15700, 15700, 2300, 6400, TestRun.Now)); b.Add(new(g7, 1, 2, DateTime.Now, 90, 1920, 3000, 3300, 1920, TestRun.Now));
+    True(b.Of(g7, 0, 2).Length == TestBook.Keep && b.Of(vader, 0, 2).Length == 1 && b.Of(g7, 1, 2).Length == 1 && b.Of(g7, 0, 0).Length == 0); var m = Middle.Of(b.Of(g7, 0, 2).Select(r => r.Real)); True(m.Value == (1600 + 1658) / 2.0 && m.Min == 1201 && m.Max == 2209, $"{m}");
+    b.Names["id"] = "G7 Pro"; var back = Json.Deserialize<TestBook>(Json.Serialize(b))!; True(back.Runs.SequenceEqual(b.Runs) && back.Names["id"] == "G7 Pro");
+    var old = Json.Deserialize<TestBook>("{\"Names\":{\"id\":\"G7 Pro\"},\"Runs\":[{\"Pad\":\"" + g7 + "\",\"Stick\":0,\"Way\":2,\"When\":\"2026-12-27T19:00:00\",\"Linearity\":80,\"Real\":1500,\"Even\":2800,\"AsLine\":6000}]}")!; True(old.Runs.Count == 1 && old.Of(g7, 0, 2).Length == 0, "measured another way: not mixed"); old.Add(b.Runs[0]); True(old.Runs.Count == 1 && old.Names.Count == 1);
+});
+
+Test("noise of the sticks: four axes at once, steady interference, start again when a stick moves", () =>
+{
+    // left horizontal: 0.04 % at random plus a tone of 800 Hz as strong; the others 0.02 %; steps of 1/10800
+    NoiseCapture Run(double hz, Func<int, double, Random, double> noise, double nudge = 0, double seconds = 13)
+    {
+        var c = new NoiseCapture(); var rnd = new Random(7); c.Start(); bool ended = false; for (int i = 0; i < seconds * hz && !ended; i++) { double t = 50 + i / hz, push = nudge > 0 && i / hz > nudge && i / hz < nudge + .3 ? .2 : 0; double At(int a) => Math.Round((.012 - .007 * a + noise(a, t, rnd)) * 10800) / 10800; ended = c.Feed(t, new(At(0) + push, At(1)), new(At(2), At(3))); if (nudge > 0 && i / hz > nudge + .1 && i / hz < nudge + 1) True(c.Moved && c.Elapsed < .6, $"{c.Elapsed}"); }
+        return c;
+    }
+    static double Normal(Random r) => Math.Sqrt(-2 * Math.Log(1 - r.NextDouble())) * Math.Cos(2 * Math.PI * r.NextDouble());
+    var loud = Run(8000, (a, t, r) => a == 0 ? .0004 * Normal(r) + .0004 * Math.Sqrt(2) * Math.Sin(2 * Math.PI * 800 * t) : .0002 * Normal(r)); True(!loud.Running && loud.Filled == NoiseCapture.Columns); var n = loud.Result()!; var x = n.Axes[0];
+    Near(n.Every * 1e6, 125, .5); True(n.Group == 8); Near(x.Each, .000566, .00002); Near(x.Tone, 800, 1); Near(x.Share, .5, .05); Near(x.Real, 1020, 40); Near(x.Center, .012, .0001); True(x.Even > 2.6 * x.Real && x.Reach is > .0012 and < .003, $"{x.Even} {x.Reach}");
+    for (int i = 1; i < 4; i++) { Near(n.Axes[i].Each, .0002, .00001); Near(n.Axes[i].Real, 2850, 120); True(n.Axes[i].Share == 0 && n.Axes[i].Tone == 0); } True(n.Loudest() is { Axis: 0 } l && Math.Abs(l.Times - 2.8) < .2); True(loud.Trace[0].All(b => b.High >= b.Low) && loud.Trace[0].Average(b => b.High - b.Low) > 2 * loud.Trace[1].Average(b => b.High - b.Low));
+    // alike: none is singled out; nudged after 4 s: ten new seconds
+    True(Run(1000, (a, t, r) => .0003 * Normal(r)).Result()!.Loudest() == null); var nudged = Run(1000, (a, t, r) => .0003 * Normal(r), 4, 14); True(nudged.Running && nudged.Result() == null); nudged = Run(1000, (a, t, r) => .0003 * Normal(r), 4, 16); True(!nudged.Running && !nudged.Moved); Near(nudged.Result()!.Axes[0].Reach, .0011, .0004); True(nudged.Result()!.Group == 1 && nudged.Result()!.Axes[0].Even == nudged.Result()!.Axes[0].Real);
+    // a pad that says nothing at all: no noise, and nothing invented
+    var quiet = Run(1000, (a, t, r) => 0).Result()!; True(quiet.Every == 0 && quiet.Loudest() == null && quiet.Axes.All(a => a is { Each: 0, Real: 0, Even: 0, Reach: 0, Share: 0 }));
+    // held at the edge: never starts; one that wanders by itself is measured in the end
+    True(Run(1000, (a, t, r) => .6, 0, 40).Running); True(!Run(1000, (a, t, r) => .015 * Math.Sin(t), 0, 40).Running);
+});
+
+Test("visibility: Raw Input", () =>
+{
+    var pad = new PadSignature(0x3537, 0x10C8, "G7"); string Json(int n) => "{\"xinput\":[],\"joysticks\":[],\"raw\":[{\"name\":\"\\\\\\\\?\\\\HID#VID_3537&PID_10C8&IG_00#1\",\"count\":" + n + "}]}";
+    True(VisibilityCheck.RawSees(ProbeResult.Parse(Json(12)), pad) == true && VisibilityCheck.RawSees(ProbeResult.Parse(Json(0)), pad) == false && VisibilityCheck.RawSees(ProbeResult.Parse(Json(12)), new PadSignature(0x3537, 0x10C6, "")) == false); True(VisibilityCheck.RawSees(ProbeResult.Parse("{\"xinput\":[],\"joysticks\":[]}"), pad) == null && VisibilityCheck.RawSees(ProbeResult.Parse(Json(12)), new PadSignature(0x045E, 0x028E, "")) == null);
+});
+
+Test("overlay pictures: every controller has both styles in both colours", () =>
+{
+    string? at = AppContext.BaseDirectory; while (at != null && !Directory.Exists(Path.Combine(at, "overlays"))) at = Path.GetDirectoryName(at); if (at == null) return;
+    var all = OverlaySkin.LoadAll(Path.Combine(at, "overlays"), "fr"); if (all.Count == 0) return; True(all.Select(k => k.Pad).Distinct().SequenceEqual(["xbox", "ps4", "ps5"]), string.Join(",", all.Select(k => k.Pad)));
+    foreach (var pad in all.Select(k => k.Pad).Distinct()) foreach (var tone in new[] { "noir", "blanc" }) foreach (var style in new[] { "3d", "dessin" }) { var k = OverlaySkin.Nearest(all, pad, tone, style)!; True(k.Id == $"{pad}-{tone}-{style}" && File.Exists(k.Picture), $"{pad} {tone} {style}: {k.Id}"); }
+});
+
+Test("noise and resolution: a dead zone inside the pad hides the noise, a stick held aside shows it", () =>
+{
+    static double Normal(Random r) => Math.Sqrt(-2 * Math.Log(1 - r.NextDouble())) * Math.Cos(2 * Math.PI * r.NextDouble());
+    // 8 % of dead zone on each axis, the rest stretched as pads do
+    static double Zone(double v) => Math.Abs(v) < .08 ? 0 : Math.Sign(v) * (Math.Abs(v) - .08) / .92;
+    NoiseResult Run(double x, double y) { var c = new NoiseCapture(); var rnd = new Random(3); c.Start(); for (int i = 0; c.Running && i < 100000; i++) { double A(double at) => Math.Round(Zone(at + .0003 * Normal(rnd)) * 10800) / 10800; c.Feed(1 + i / 8000.0, new(A(x), A(y)), new(A(.01), A(-.012))); } return c.Result()!; }
+    var free = Run(.01, .015); True(free.Axes.All(a => a.Hidden && !a.Held) && free.AnyHidden && !free.AnyHeld);
+    var both = Run(-.2, .22); True(!both.Axes[0].Hidden && !both.Axes[1].Hidden && both.Axes[0].Held && both.Axes[1].Held && both.Axes[2].Hidden, "held diagonally"); Near(both.Axes[0].Each, .0003 / .92, .00002); Near(both.Axes[1].Each, .0003 / .92, .00002); True(Run(-.2, .01).Axes[1].Hidden, "pulled to one side only: the other axis stays hidden");
+    True(HeldStick.Good(-.15) && !HeldStick.Good(.05) && !HeldStick.Good(.3)); True(new NoiseAxis(0, .0187, .0002, 0, 0, 0, 0) is { Hidden: false, Held: false }, "a quiet pad that rests beside 0 has no dead zone");
+    LinearResult Push(Func<double, double> zone) { var c = new LinearCapture(); var rnd = new Random(4); c.Start(0); double t = 0; for (int trip = 0; trip < 3; trip++) for (double u = 0; u < 5.6; u += .000125, t += .000125) { double v = u - 2.3, h = v < 0 ? .01 : v < 2.8 ? .01 + .99 * v / 2.8 : v < 3 ? 1 : .01; c.Feed(t, new(Math.Round(zone(Math.Min(1, h + .0003 * Normal(rnd))) * 10800) / 10800, 0)); } return c.Result()!; }
+    var deaf = Push(Zone); True(deaf.Hidden && deaf.Rest == 0 && deaf.Frozen, $"{deaf.Rest} {deaf.AtZero} {deaf.Moving:0} {deaf.Real:0}"); Near(deaf.Sure, 1770, 250); var open = Push(v => v); True(!open.Hidden && !open.AtZero && !open.Frozen);
+});
+
+Test("resolution: bits, first value, hole, steps along the travel", () =>
+{
+    var rnd = new Random(8); foreach (int bits in new[] { 8, 10, 11, 12 }) { var r = Pushed(bits, h => h, 2.5, 0, rnd)!; Near(r.PerAxis, Math.Pow(2, bits), Math.Pow(2, bits) * .05); Near(r.Bits, bits, .1); True(!r.Limited, $"{bits}: {r.Real}"); True(r.Start == 0 && r.Hole < 3.1 && r.Seen > .7, $"{bits}: {r.Start} {r.Hole} {r.Seen}"); }
+    var dead = Pushed(12, h => h < .06 ? 0 : h, 2.5, 0, rnd)!; Near(dead.Start, .06, .002); var hole = Pushed(12, h => h is > .5 and < .53 ? .5 : h, 2.5, 0, rnd)!; Near(hole.HoleAt, .515, .01); Near(hole.Hole * hole.Step, .03, .003);
+    var even = Pushed(11, h => h, 2.5, 0, rnd)!; True(even.Steps.Skip(1).Take(18).All(z => z is > .85 and < 1.4), string.Join(" ", even.Steps.Select(z => z.ToString("0.00"))));
+    var stretched = Pushed(16, h => Math.Pow(Math.Round(h * 512) / 512, 2), 2.5, 0, rnd)!; True(stretched.Steps[16] > 2.2 * stretched.Steps[2] && stretched.Steps[16] > 1.3 * stretched.Steps[7], "fine in the middle, coarse at the end: seen without the hand: " + string.Join(" ", stretched.Steps.Select(z => z.ToString("0.00"))));
+});
+
+Test("linearity: a stick let go that centres badly, never blocked", () =>
+{
+    foreach (double hz in new[] { 250, 1000, 8000 }) foreach (double rest in new[] { 0, .03, .07, .15 }) foreach (double noise in new[] { 0, .0007 }) foreach (bool slow in new[] { false, true })
+    {   // pushed in 2.5 s, held, then let go (it bounces past the centre) or accompanied back; it rests off centre for half a second or less
+        var rnd = new Random(11); var c = new LinearCapture(); c.Start(2); double t = 0, back = slow ? 1.5 : .04, unit = 2 / 32768.0; bool end = false; string what = $"{hz} Hz, rest {rest}, noise {noise}, slow {slow}"; int trips = 0;
+        for (; trips < 5 && !end; trips++) for (double u = 0, push = 2.5 - .17 * (trips - 1); u < 3.4 + back && !end; u += 1 / hz, t += 1 / hz)
+        {
+            double h = u < push ? rest + (1 - rest) * u / push : u < 2.9 ? 1 : u < 2.9 + back ? 1 - (1 - rest) * (u - 2.9) / back : slow ? rest : rest - .12 * Math.Exp(-(u - 2.9 - back) / .02);
+            end = c.Feed(t, new(-Math.Round(Math.Clamp(h + noise * 2 * (rnd.NextDouble() - .5), -1, 1) / unit) * unit, 0));
+        }
+        True(end && trips == 3, $"{what}: {trips} pushes, {c.Done} kept"); var r = c.Result()!; True(r.Shown.Linearity > 98.5, $"{what}: {r.Shown.Linearity:0.0}"); Near(r.Shown.Seconds, 2.5 * (.986 - rest) / (1 - rest), .3); True(r.Coarse() == null, what + ": no false alarm"); if (hz == 250 && noise == 0) True(r.Limited, what + ": a slow pad cannot show them all");
+    }
+    // a hand that starts slowly (5 % a second for 0.6 s) is part of the push; a push that follows the bounce at once is not refused
+    var slowly = new LinearCapture(); slowly.Start(0); var hiss = new Random(13); double w = 0; bool over = false;
+    for (int trip = 0; trip < 3; trip++) for (double u = 0; u < 3.5; u += .000125, w += .000125) { double h = u < .4 ? .015 : u < 1 ? .015 + .05 * (u - .4) : u < 3.2 ? .045 + .955 * (u - 1) / 2.2 : u < 3.3 ? 1 : .015; over |= slowly.Feed(w, new(h + .0009 * (hiss.NextDouble() + hiss.NextDouble() - 1), 0)); }
+    True(over, "slow start: done"); foreach (var q in slowly.Result()!.Passes) { Near(q.Seconds, 2.72, .06); Near(q.Points[0].P, .019, .003); }
+    var quick = new LinearCapture(); quick.Start(0); w = 0; over = false; for (int trip = 0; trip < 3; trip++) for (double u = 0; u < 2.7; u += .001, w += .001) { double h = u < 2.5 ? .02 + .98 * u / 2.5 : u < 2.62 ? 1 : .02 - .1 * Math.Sin((u - 2.62) / .08 * Math.PI); over |= quick.Feed(w, new(h, 0)); }
+    True(over || quick.Done == 2, $"no pause between two pushes: {quick.Done}");
+    // a stick that sticks: stops of 0.3 s at 12 % and 23.5 %, as on a real G7 Pro pushed by hand; they belong to the push, which starts at the rest (2 %)
+    foreach (double hz in new[] { 1000, 8000 }) foreach (double noise in new[] { 0, .0009 })
+    {
+        var sticky = new LinearCapture(); sticky.Start(0); w = 0; over = false; double[,] way = { { 0, .02 }, { .5, .02 }, { 1, .12 }, { 1.3, .12 }, { 1.6, .235 }, { 1.9, .235 }, { 3.4, 1 }, { 3.6, 1 }, { 3.64, .02 } };
+        for (int trip = 0; trip < 3; trip++) for (double u = 0; u < 3.9; u += 1 / hz, w += 1 / hz)
+        { int k = 0; while (k < 7 && way[k + 1, 0] <= u) k++; double h = u >= 3.64 ? .02 : way[k, 1] + (way[k + 1, 1] - way[k, 1]) * (u - way[k, 0]) / (way[k + 1, 0] - way[k, 0]); over |= sticky.Feed(w, new(Math.Round((h + noise * (hiss.NextDouble() + hiss.NextDouble() - 1)) * 16384) / 16384, 0)); if (u is > 1.88 and < 1.89 && noise > 0) True(sticky.Elapsed is > 1 and < 1.5, $"live time {sticky.Elapsed}"); }
+        True(over, $"{hz} {noise}: done"); foreach (var q in sticky.Result()!.Passes) { Near(q.Points[0].P, .024, .004); Near(q.Seconds, 2.86, .06); }
+    }
+    // half a push, then three good ones: the half does not count, and is said
+    var d = new LinearCapture(); d.Start(1); double at = 0; void Push(double to) { for (double h = 0; h < to; h += .0004, at += .001) d.Feed(at, new(0, h)); at += .01; d.Feed(at, default); at += .3; d.Feed(at, new(0, .001)); }
+    Push(1); Push(.7); True(d.Refused == PushFault.Short && d.Done == 1); Push(1); True(d.Refused == PushFault.None); Push(1); True(!d.Running && d.Done == 3);
+});
+
+Test("resolution: the part of the travel with coarser positions is found, and only that one", () =>
+{
+    double Grid(double v, double g) => Math.Round(v / g) * g; var rnd = new Random(12);
+    var r = Pushed(14, h => h > .6 && h < .9 ? Grid(h, .0015) : Grid(h, .0005), 2.5, 0, rnd)!; True(r.Coarse() is { } c && Math.Abs(c.From - .6) < .051 && Math.Abs(c.To - .9) < .051 && c.Times is > 2.5 and < 3.5, $"{r.Coarse()} {r.Limited} " + string.Join(" ", r.Steps.Select(z => z.ToString("0.0"))));
+    foreach (int bits in new[] { 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 }) foreach (double s in new[] { 2.1, 3, 4.1 }) True(Pushed(bits, h => h, s, .004, rnd)!.Coarse() == null, $"{bits} bits, {s} s: {Pushed(bits, h => h, s, .004, rnd)!.Coarse()}");
+    True(Pushed(16, h => Grid(Math.Min(1, h * 1.13), 1 / 2047.0), 2.5, 0, rnd)!.Coarse() == null, "12 bits stretched evenly");
 });
 
 Console.WriteLine($"\n{passed} passed, {failed} failed");

@@ -14,7 +14,7 @@
     <AssemblyName>ProInput</AssemblyName>
     <RootNamespace>ProInput</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.15.0</Version>
+    <Version>0.16.0</Version>
     <Product>ProInput</Product>
     <ApplicationIcon>Assets\ProInput.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);WPF0001;CA1416;NU1701</NoWarn>
@@ -43,6 +43,8 @@
       <Private>true</Private>
     </Reference>
     <Resource Include="Assets\ProInput.png" />
+    <EmbeddedResource Include="Assets\overlay\overlay.html" LogicalName="overlay.html" />
+    <None Include="..\..\overlays\*.json;..\..\overlays\*.png" Link="overlays\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\third_party\SDL3.dll" Link="SDL3.dll" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\third_party\redist\*" Link="redist\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\licenses\*" Link="licenses\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

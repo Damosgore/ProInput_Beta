@@ -13,11 +13,11 @@ internal sealed class SwitchCards : StackPanel
         session = s; buttons = s.Settings.Switch.Rows(); modifier = Ui.Combo([.. Enumerable.Range(0, 15).Select(i => Loc.T("pad.btn." + i))]); modifier.SelectedIndex = Math.Clamp(s.Settings.Switch.Modifier, 0, 14); System.Windows.Automation.AutomationProperties.SetName(modifier, Loc.T("sw.modifier"));
         modifier.SelectionChanged += (_, _) => { if (!filling && modifier.SelectedIndex >= 0) Save(x => x with { Modifier = modifier.SelectedIndex }); };
         var held = Ui.Label(Loc.T("sw.modifier")); held.Margin = new Thickness(0, 0, 8, 0);
-        Children.Add(Ui.Card(Ui.Stack(Ui.H2("sw.title"), Ui.Sub(Loc.T("sw.desc")), new Border { Height = 8 }, Ui.Row(held, modifier), rows,
-            Ui.Check(Loc.T("sw.rumble"), s.Settings.Switch.Rumble, on => Save(x => x with { Rumble = on })), Ui.Label(Loc.T("sw.note"), 12, false, Ui.Muted))));
+        Children.Add(Ui.Mark(Ui.Card(Ui.Stack(Ui.H2("sw.title"), Ui.Sub(Loc.T("sw.desc")), new Border { Height = 8 }, Ui.Row(held, modifier), rows,
+            Ui.Check(Loc.T("sw.rumble"), s.Settings.Switch.Rumble, on => Save(x => x with { Rumble = on })), Ui.Label(Loc.T("sw.note"), 12, false, Ui.Muted))), "prof.switch"));
         var refresh = Ui.Btn(Loc.T("pad.rescan"), (_, _) => FillPrograms()); var add = Ui.Btn(Loc.T("gm.add"), (_, _) => AddGame(), true);
-        Children.Add(Ui.Card(Ui.Stack(Ui.H2("gm.title"), Ui.Check(Loc.T("gm.on"), s.Settings.Switch.Games, on => Save(x => x with { Games = on }), Loc.T("gm.desc")), games, new Border { Height = 8 },
-            Ui.Label(Loc.T("gm.choose"), 13, false, Ui.Muted), Ui.Row(program, refresh), Ui.Row(programProfile, add), Ui.Label(Loc.T("gm.privacy"), 12, false, Ui.Muted))));
+        Children.Add(Ui.Mark(Ui.Card(Ui.Stack(Ui.H2("gm.title"), Ui.Check(Loc.T("gm.on"), s.Settings.Switch.Games, on => Save(x => x with { Games = on }), Loc.T("gm.desc")), games, new Border { Height = 8 },
+            Ui.Label(Loc.T("gm.choose"), 13, false, Ui.Muted), Ui.Row(program, refresh), Ui.Row(programProfile, add), Ui.Label(Loc.T("gm.privacy"), 12, false, Ui.Muted))), "prof.game"));
         foreach (var c in new[] { program, programProfile }) c.Margin = new Thickness(0, 2, 8, 2);
         System.Windows.Automation.AutomationProperties.SetName(program, Loc.T("gm.choose")); System.Windows.Automation.AutomationProperties.SetName(programProfile, Loc.T("dash.profile"));
         Refill(); IsVisibleChanged += (_, _) => { if (IsVisible) FillPrograms(); };

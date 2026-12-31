@@ -34,7 +34,7 @@ internal sealed partial class Bridge
             Device? slotFor = null; int xslot = -1; bool sdlConnected = true; long lastSdl = 0, lostAt = 0, lastReopen = 0, lastStallLog = 0, allocEpoch = 0; PadSignature? lostSig = null;
             ReadFailureGate gate = default; bool neutralLogged = false; OutputSchedule sched = default; AutoLimiter autoLim = default; Wire lastWire = default; State lastSentState = default; var gcMark = GC.GetTotalPauseDuration();
             using var pacer = new Pacer { Yielding = LoopMode.Yield(appliedMode, appliedPriority) }; Log.Info("Pacer: " + (pacer.HighRes ? "high-resolution timer" : "Sleep fallback") + ", input priority level " + appliedPriority + ", performance mode " + appliedMode);
-            long lastPublish = 0; BridgeState lastPublishedState = BridgeState.Init;
+            long lastPublish = 0, lastWatch = 0; BridgeState lastPublishedState = BridgeState.Init;
             long epoch = Stopwatch.GetTimestamp(), next = epoch, lastLoop = 0, lastRumble = 0;
             int reads = 0, changes = 0, sends = 0; double rateR = 0, rateC = 0, rateS = 0;
             State raw = default, outp = default, previous = default, source = default;      // source = as read, raw = without the buttons taken by a shortcut
@@ -189,6 +189,7 @@ internal sealed partial class Bridge
                         curWire = EncodeWire(outp); haveOut = true; outFor = p;
                         CalcUs.Add((Stopwatch.GetTimestamp() - t0) * 1e6 / Stopwatch.Frequency);
                     }
+                    if (watchers != 0 && now - lastWatch >= Stopwatch.Frequency / 250) { watchBox.Write((source, outp)); lastWatch = now; }      // for the picture in OBS, only while a page asks for it
                     if (ctrl != previousCtrl) { haveSent = false; previousCtrl = ctrl; sched.Reset(); autoLim.Reset(); }
                     if (ctrl != null)
                     {

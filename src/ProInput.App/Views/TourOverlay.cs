@@ -17,13 +17,14 @@ internal sealed class TourOverlay : Canvas
     readonly TextBlock title = Ui.Label("", 17, true), text = Ui.Label("", 14), count = Ui.Label("", 12, false, Ui.Muted);
     readonly Button back, next, skip;
     readonly DispatcherTimer follow = new() { Interval = TimeSpan.FromMilliseconds(250) };
-    int index; FrameworkElement? target; Rect? hole; bool done; readonly HashSet<ScrollViewer> scrolled = [];
+    int index; readonly IReadOnlyList<TourStep> all; readonly bool news; FrameworkElement? target; Rect? hole; bool done; readonly HashSet<ScrollViewer> scrolled = [];
 
     /// <param name="content">What the marked elements are looked for in: the whole window's content.</param>
     /// <param name="onClosed">True when the tour was followed to its end, false when it was skipped.</param>
-    public TourOverlay(FrameworkElement content, string pageKey, Action<bool> onClosed)
+    /// <param name="wanted">The bubbles to show, all those of the page when it is null; otherwise they are said to be new.</param>
+    public TourOverlay(FrameworkElement content, string pageKey, Action<bool> onClosed, IReadOnlyList<TourStep>? wanted = null)
     {
-        root = content; page = pageKey; closed = onClosed; Background = Brushes.Transparent; ClipToBounds = true;      // transparent, not empty: it takes the clicks
+        root = content; page = pageKey; closed = onClosed; all = wanted ?? Tours.All[pageKey]; news = wanted != null; Background = Brushes.Transparent; ClipToBounds = true;      // transparent, not empty: it takes the clicks
         back = Ui.Btn(Loc.T("tour.back"), (_, _) => Go(-1)); next = Ui.Btn(Loc.T("tour.next"), (_, _) => Go(1), true, 100); skip = Ui.Btn(Loc.T("tour.skip"), (_, _) => Close(false));
         next.Margin = new Thickness(0);
         var right = Ui.Row(back, next); var foot = new DockPanel { LastChildFill = false };
@@ -48,9 +49,11 @@ internal sealed class TourOverlay : Canvas
         if (done || steps.Count > 0) return;
         root.UpdateLayout();
         // settings of the advanced mode are only explained when they are shown
-        foreach (var s in Tours.All[page]) if (!s.Optional || Find(root, s.Targets[0]) != null) steps.Add(s);
+        steps.AddRange(Shown(root, all)); if (steps.Count == 0) { Close(true); return; }
         follow.Start(); Show();
     }
+    /// <summary>Those of these bubbles that have something to point at now.</summary>
+    public static IEnumerable<TourStep> Shown(FrameworkElement content, IEnumerable<TourStep> of) => of.Where(s => !s.Optional || Find(content, s.Targets[0]) != null);
 
     public int Count => steps.Count;
     public TourStep Current => steps[index];
@@ -75,7 +78,7 @@ internal sealed class TourOverlay : Canvas
     void Show()
     {
         var s = Current;
-        title.Text = Loc.T(Tours.Key(page, s.Id, "title")); text.Text = Colored(Loc.T(Tours.Key(page, s.Id, "text"))); count.Text = Loc.T("tour.count", index + 1, steps.Count);
+        title.Text = Loc.T(Tours.Key(page, s.Id, "title")); text.Text = Colored(Loc.T(Tours.Key(page, s.Id, "text"))); count.Text = (news ? Loc.T("tour.new") + "  ·  " : "") + Loc.T("tour.count", index + 1, steps.Count);
         back.Visibility = index > 0 ? Visibility.Visible : Visibility.Collapsed; next.Content = Loc.T(index == steps.Count - 1 ? "tour.done" : "tour.next");
         System.Windows.Automation.AutomationProperties.SetName(next, (string)next.Content); System.Windows.Automation.AutomationProperties.SetHelpText(next, title.Text + ". " + text.Text);
         target = s.Targets.Select(t => Find(root, t)).FirstOrDefault(e => e != null);

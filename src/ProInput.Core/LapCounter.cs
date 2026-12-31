@@ -2,10 +2,11 @@ namespace ProInput;
 
 /// <summary>Counts the full turns of a stick kept against its stop. A turn is 360° of travel in one direction: going back and forth adds nothing, and leaving the edge
 /// starts the current turn again unless the stick comes back where it left.</summary>
-public sealed class LapCounter
+/// <param name="floor">Nearer to the centre than this, the stick is not turning along an edge (a ring around the stem stops it earlier than its own stop).</param>
+public sealed class LapCounter(double floor = .6)
 {
-    /// <summary>Share of the farthest position met so far from which the stick counts as pushed out (a square outline reads 0.71 on its sides), and its floor.</summary>
-    const double Share = .65, Floor = .6;
+    /// <summary>Share of the farthest position met so far from which the stick counts as pushed out (a square outline reads 0.71 on its sides), which never goes under the floor.</summary>
+    const double Share = .65;
     const double Same = Math.PI / 6;
 
     double partial, last, far; bool on, any;
@@ -20,7 +21,7 @@ public sealed class LapCounter
     {
         double r = Math.Sqrt(dx * dx + dy * dy); if (!double.IsFinite(r)) return;
         far = Math.Max(far, r);
-        if (r < Math.Max(Floor, Share * far)) { on = false; return; }
+        if (r < Math.Max(floor, Share * far)) { on = false; return; }
         double a = Math.Atan2(dy, dx), d = Math.IEEERemainder(a - last, 2 * Math.PI); last = a;
         if (!any) { any = on = true; return; }
         // after a moment away from the edge, or a jump of more than a third of a turn between two samples, the way travelled is not known
@@ -34,8 +35,11 @@ public sealed class LapCounter
 /// One writer (the input thread, which never waits nor allocates), one reader. Nothing is written while it is off; when the reader is too late the newest are dropped.</summary>
 public sealed class StickTap
 {
-    const int Size = 1 << 13;
-    readonly (Vec L, Vec R, long T)[] buf = new (Vec, Vec, long)[Size]; int head, tail; volatile bool on;
+    const int Size = 1 << 15;      // four seconds at 8000 a second: the interface may be late for a moment
+    readonly (Vec L, Vec R, long T)[] buf = new (Vec, Vec, long)[Size]; int head, tail, lost; volatile bool on;
+
+    /// <summary>Positions dropped because the reader was too late: a measurement of time cannot use what surrounds them.</summary>
+    public int Lost => Volatile.Read(ref lost);
 
     /// <summary>Reader: starts (dropping what is left from before) or stops the recording.</summary>
     public bool On { get => on; set { if (value && !on) Volatile.Write(ref tail, Volatile.Read(ref head)); on = value; } }
@@ -44,7 +48,7 @@ public sealed class StickTap
     public void Write(Vec l, Vec r, long time = 0)
     {
         if (!on) return;
-        int h = head; if (h - Volatile.Read(ref tail) >= Size) return;
+        int h = head; if (h - Volatile.Read(ref tail) >= Size) { lost++; return; }
         buf[h & (Size - 1)] = (l, r, time); Volatile.Write(ref head, h + 1);
     }
 

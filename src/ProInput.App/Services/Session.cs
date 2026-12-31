@@ -44,6 +44,7 @@ internal sealed partial class Session : IDisposable
             Bridge.Settings = cur.Profile;
         }
         else { ApplyProfile(Profile.Default, Loc.T("preset.native")); undo = null; }
+        Overlay = new OverlayServer(Bridge); ApplyOverlay();
         LoadAside(); watch = new GameWatch(s.Switch.Game, s.Switch.Usual);
     }
 
@@ -53,7 +54,7 @@ internal sealed partial class Session : IDisposable
         Settings = f(Settings); Settings.Save(); Bridge.ForwardRumble = Settings.ForwardRumble; Bridge.DriverBoost = Settings.DriverBoost; Bridge.InputPriority = Settings.InputPriority;
         Bridge.PerfModeLevel = Settings.PerfMode; Bridge.ButtonsImmediate = Settings.ButtonsImmediate;
         Bridge.Extras = Settings.Extras; Bridge.PreferredCore = Settings.PreferredCore; Bridge.SdlPumpThread = Settings.SdlPumpThread; Bridge.VirtualPad = VirtualPads.Parse(Settings.VirtualPad);
-        Bridge.Shortcuts = new ShortcutMap(Settings.Switch);
+        Bridge.Shortcuts = new ShortcutMap(Settings.Switch); ApplyOverlay();
     }
 
     /// <summary>The virtual pad was dropped because the driver failed (or the engine crashed): lift the cloak on the real pad and give the power plan back,
@@ -108,5 +109,10 @@ internal sealed partial class Session : IDisposable
         }
     }
 
-    public void Dispose() => Bridge.Dispose();
+    /// <summary>The controller shown in OBS.</summary>
+    public OverlayServer Overlay { get; }
+    OverlaySettings? overlayFor;
+    void ApplyOverlay() { if (!ReferenceEquals(overlayFor, Settings.Overlay)) { overlayFor = Settings.Overlay; Overlay.Apply(overlayFor); } }
+
+    public void Dispose() { Overlay.Dispose(); Bridge.Dispose(); }
 }

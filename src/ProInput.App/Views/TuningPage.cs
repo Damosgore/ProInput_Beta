@@ -162,13 +162,14 @@ internal sealed class TuningPage : Grid
     readonly RatePanel rates;
     bool loading; int seenRevision;
 
-    public TuningPage(Session s)
+    /// <param name="openTest">Shows the Test tab, where the rate of the pad is measured.</param>
+    public TuningPage(Session s, Action openTest)
     {
         session = s;
         link = new CheckBox { Content = Loc.T("tune.link"), Margin = new Thickness(0, 0, 0, 2) };
         linkTriggers = new CheckBox { Content = Loc.T("tune.trig.link"), Margin = new Thickness(0, 0, 0, 8) };
         advanced = Ui.Check(Loc.T("mode.adv"), s.Settings.AdvancedMode, v => { session.SaveSettings(x => x with { AdvancedMode = v }); session.NotifyModeChanged(); }, Loc.T("mode.adv.hint"));
-        rates = new RatePanel(s);
+        rates = new RatePanel(s, openTest);
 
         var sticks = new Grid();
         sticks.ColumnDefinitions.Add(new ColumnDefinition()); sticks.ColumnDefinitions.Add(new ColumnDefinition());
@@ -178,7 +179,7 @@ internal sealed class TuningPage : Grid
         trig.ColumnDefinitions.Add(new ColumnDefinition()); trig.ColumnDefinitions.Add(new ColumnDefinition());
         SetColumn(rt, 1); trig.Children.Add(lt); trig.Children.Add(rt);
 
-        var page = Ui.Stack(Ui.Title("tune.title"), new Border { Height = 6 }, Ui.Row(Ui.Btn(Loc.T("guide.open"), (_, _) => OpenGuide())), Ui.Label(Loc.T("guide.open.hint"), 12, false, Ui.Muted), new Border { Height = 6 }, Ui.Mark(advanced, "tune.advanced"), new Border { Height = 6 }, Ui.Mark(Ui.Stack(link, Ui.Label(Loc.T("tune.link.hint"), 11, false, Ui.Muted)), "tune.link"), new Border { Height = 8 }, sticks,
+        var page = Ui.Stack(Ui.Title("tune.title"), new Border { Height = 6 }, Ui.Mark(Ui.Stack(Ui.Row(Ui.Btn(Loc.T("guide.open"), (_, _) => OpenGuide())), Ui.Label(Loc.T("guide.open.hint"), 12, false, Ui.Muted)), "tune.guide"), new Border { Height = 6 }, Ui.Mark(advanced, "tune.advanced"), new Border { Height = 6 }, Ui.Mark(Ui.Stack(link, Ui.Label(Loc.T("tune.link.hint"), 11, false, Ui.Muted)), "tune.link"), new Border { Height = 8 }, sticks,
             Ui.Mark(Ui.Card(Ui.Stack(Ui.H2("tune.triggers"), linkTriggers, trig)), "tune.triggers"), rates);
         Children.Add(Ui.Scroll(page));
 

@@ -39,7 +39,7 @@ internal sealed class CalibrationPage : Grid
 
     public CalibrationPage(Session s)
     {
-        session = s; stopCal = () => { if (cal.Phase is CalPhase.Idle or CalPhase.Done) return; cal.Cancel(); Update(); }; filters = new FilterCard(s, Refill);
+        session = s; stopCal = () => { if (cal.Phase is CalPhase.Idle or CalPhase.Done) return; cal.Cancel(); Update(); }; filters = new FilterCard(s, Refill); Ui.Mark(filters, "cal.filters");
         start = Ui.Btn(Loc.T("cal.start"), (_, _) => { if (!session.Bridge.Snapshot.Connected) return; StopRing(); cal.Start(StickFeed.Now); warn.Text = ""; result.Text = ""; Update(); }, true);
         skip = Ui.Btn(Loc.T("cal.ret.skip"), (_, _) => { if (cal.Phase == CalPhase.Range) cal.SkipLaps(); else cal.SkipReturns(StickFeed.Now); Update(); });
         apply = Ui.Btn(Loc.T("btn.apply"), (_, _) => Apply(), true);

@@ -1,17 +1,16 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Threading;
 namespace ProInput;
 
-/// <summary>Frequencies: software read/output rates (up to 8000 Hz), live measurements, a source-rate test, the SDL read mode and the HIDUSBF integration.</summary>
+/// <summary>Frequencies: software read/output rates (up to 8000 Hz), live measurements, the SDL read mode and the HIDUSBF integration.</summary>
 internal sealed class RatePanel : Grid
 {
     static readonly int[] ReadRates = [250, 500, 1000, 2000, 4000, 8000], OutRates = [0, 125, 250, 500, 1000, 2000, 4000, 8000];
     readonly Session session;
     readonly ComboBox readHz, outHz, mode, prio, perf;
-    readonly TextBlock live = Ui.Label("", 13), source = Ui.Label("", 13, true), sdl = Ui.Label("", 12, false, Ui.Muted), testResult = Ui.Label("", 13, true, Ui.Accent), cpu = Ui.Label("", 12, false, Ui.Muted);
-    readonly Button test, restart, applyRate; int suggested; readonly StackPanel perfSection;
+    readonly TextBlock live = Ui.Label("", 13), source = Ui.Label("", 13, true), sdl = Ui.Label("", 12, false, Ui.Muted), cpu = Ui.Label("", 12, false, Ui.Muted);
+    readonly Button restart; readonly StackPanel perfSection;
     readonly TextBlock usbfStatus = Ui.Label("", 13, true), usbfWarn = Ui.Label("", 12, false, Ui.Warn), usbfMsg = Ui.Label("", 12, false, Ui.Warn);
     readonly TextBox folder;
     readonly TextBlock loadNote = Ui.Label("", 12, false, Ui.Warn), autoNote = Ui.Label("", 12, false, Ui.Muted);
@@ -19,15 +18,12 @@ internal sealed class RatePanel : Grid
     readonly Expander? expert;
     bool loading;
     TimeSpan lastCpu; long lastLiveAt, lastStatsAt;
-    DispatcherTimer? testTimer;
-    // 5 s source-rate test
-    Stopwatch? testClock; readonly List<double> samples = [];
     public event Action? Changed;
 
     public int ReadHz => ReadRates[Math.Max(0, readHz.SelectedIndex)];
     public int OutputHz => OutRates[Math.Max(0, outHz.SelectedIndex)];
 
-    public RatePanel(Session s)
+    public RatePanel(Session s, Action openTest)
     {
         session = s;
         readHz = Ui.Combo([.. ReadRates.Select(r => r + " Hz")]);
@@ -36,13 +32,7 @@ internal sealed class RatePanel : Grid
         readHz.SelectionChanged += (_, _) => { RefreshLoadNote(); if (!loading) Changed?.Invoke(); };
         outHz.SelectionChanged += (_, _) => { RefreshLoadNote(); if (!loading) Changed?.Invoke(); };
 
-        test = Ui.Btn(Loc.T("rate.test"), (_, _) => StartTest());
-        applyRate = Ui.Btn("", (_, _) =>
-        {
-            int i = Array.IndexOf(ReadRates, suggested); if (i < 0) return;
-            readHz.SelectedIndex = i; applyRate!.Visibility = System.Windows.Visibility.Collapsed;   // SelectionChanged saves it like a manual choice
-        });
-        applyRate.Visibility = System.Windows.Visibility.Collapsed;
+        var test = Ui.Btn(Loc.T("rate.test"), (_, _) => openTest());
         outFix = Ui.Btn(Loc.T("rate.out2000"), (_, _) => { int i = Array.IndexOf(OutRates, 2000); if (i >= 0) outHz.SelectedIndex = i; });   // saved like a manual choice
         mode = Ui.Combo(Loc.T("rate.mode.auto"), Loc.T("rate.mode.hid"), Loc.T("rate.mode.raw"));
         string[] codes = ["auto", "hid", "raw"];
@@ -106,7 +96,7 @@ internal sealed class RatePanel : Grid
         expert.Visibility = s.Settings.AdvancedMode ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
         // order: first measure the pad and take the rate it suggests, then the rates themselves, then the live numbers, then the expert options
         Children.Add(Ui.Card(Ui.Stack(Ui.H2("rate.title"),
-            Ui.Mark(Ui.Row(test, applyRate), "tune.rate"), testResult, Ui.Label(Loc.T("rate.test.hint"), 12, false, Ui.Muted), new Border { Height = 12 },
+            Ui.Mark(Ui.Row(test), "tune.rate"), Ui.Label(Loc.T("rate.test.hint"), 12, false, Ui.Muted), new Border { Height = 12 },
             rates, Ui.Label(Loc.T("tune.rates.hint"), 12, false, Ui.Muted), loadNote, outFix, autoNote, new Border { Height = 8 },
             Ui.Label(Loc.T("rate.live"), 13, true, Ui.Muted), live, source, sdl, cpu,
             expert)));
@@ -142,40 +132,6 @@ internal sealed class RatePanel : Grid
         usbfStatus.Text = (inst ? "✔ " : "• ") + Loc.T(inst ? "usbf.installed" : "usbf.notinstalled");
         usbfStatus.Foreground = inst ? Ui.Ok : Ui.Muted;
         usbfWarn.Text = HidUsbf.MemoryIntegrityOn() ? "⚠ " + Loc.T("usbf.memint") : "";
-    }
-
-    void StartTest()
-    {
-        if (!session.Bridge.Snapshot.Connected || testClock != null) return;
-        samples.Clear(); testResult.Text = ""; applyRate.Visibility = System.Windows.Visibility.Collapsed;
-        session.Bridge.BeginReadOverride(16000, 8);      // oversample to count every distinct report; separate from the profile, never saved, expires by itself
-        testClock = Stopwatch.StartNew(); test.IsEnabled = false;
-        testTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };   // owned by the panel: the test ends even if the user leaves the tab
-        testTimer.Tick += (_, _) => TestStep();
-        testTimer.Start();
-    }
-
-    void TestStep()
-    {
-        if (testClock == null) return;
-        var s = session.Bridge.Snapshot; double t = testClock.Elapsed.TotalSeconds;
-        if (!s.Connected) { FinishTest(); return; }
-        if (t > 1.3) samples.Add(s.Changes);             // one sample per second: the first window still holds pre-test numbers
-        testResult.Text = Loc.T("rate.testing", $"{Math.Max(0, 5 - t):0}");
-        if (t >= 6.3) FinishTest();
-    }
-
-    void FinishTest()
-    {
-        testTimer?.Stop(); testTimer = null;
-        session.Bridge.EndReadOverride(); testClock = null; test.IsEnabled = true;
-        if (samples.Count == 0) { testResult.Text = ""; return; }
-        testResult.Text = Loc.T("rate.result", $"{samples.Max():0}", $"{samples.Average():0}");
-        // the peak is what the pad can send while it is moved: the read rate that covers it is the cheapest one that loses nothing
-        if (ReadRate.Recommend(samples.Max()) is int hz && hz != ReadHz)
-        {
-            suggested = hz; applyRate.Content = Loc.T("rate.apply", hz); applyRate.Visibility = System.Windows.Visibility.Visible;
-        }
     }
 
     public void Tick(Snapshot s)

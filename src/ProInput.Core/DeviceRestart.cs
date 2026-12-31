@@ -86,6 +86,9 @@ public static class DeviceRestart
     /// <summary>A stopped node that only a replug or a reboot brings back.</summary>
     public static bool NeedsReplug(uint problem) => problem == ProblemNeedRestart;
 
+    /// <summary>Windows has no driver for this part of the pad: there is nothing to start again, and waiting for it only wastes time.</summary>
+    public static bool NoDriver(uint problem) => problem == 28;
+
     public static string Describe(uint problem) => problem switch
     {
         0 => "ok",

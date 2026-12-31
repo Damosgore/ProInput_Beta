@@ -97,22 +97,24 @@ internal sealed class MainWindow : Window
     // ---- guided tour ----
     internal TourOverlay? Tour => tour;
 
-    /// <summary>The tour of the current page, the first time it is opened. Never over the assistant, nor while the window is hidden.</summary>
+    /// <summary>The tour of the current page, the first time it is opened; later, only the bubbles added since, once. Never over the assistant, nor while the window is hidden.</summary>
     void OfferTour()
     {
-        if (!started || assistantOpen || closing || tour != null || !IsVisible || WindowState == WindowState.Minimized || !Tours.All.ContainsKey(current) || Tours.Seen(session.Settings.Display.ToursSeen, current)) return;
-        StartTour();
+        if (!started || assistantOpen || closing || tour != null || !IsVisible || WindowState == WindowState.Minimized) return;
+        string seen = session.Settings.Display.ToursSeen; var left = Tours.Pending(seen, current); if (left.Length == 0) return; if (!Tours.Seen(seen, current)) { StartTour(); return; }
+        shell.UpdateLayout(); if (TourOverlay.Shown(shell, left).Any()) StartTour(left);      // what only the advanced mode shows waits for it
     }
 
-    internal void StartTour()
+    /// <param name="only">The new bubbles, for someone who already followed the tour of this page; null = the whole tour.</param>
+    internal void StartTour(TourStep[]? only = null)
     {
         CloseTour(); string page = current; Touring(page, true); if (tourMessage) Toast("");
         tour = new TourOverlay(shell, page, finished =>
         {
             CloseTour(); session.SaveSettings(x => x with { Display = x.Display with { ToursSeen = Tours.Add(x.Display.ToursSeen, page) } });
-            if (!finished) Toast(Loc.T("tour.skipped")); else if (!Tours.AllSeen(session.Settings.Display.ToursSeen)) Toast(Loc.T("tour.more")); else return;
+            if (only != null) return; if (!finished) Toast(Loc.T("tour.skipped")); else if (!Tours.AllSeen(session.Settings.Display.ToursSeen)) Toast(Loc.T("tour.more")); else return;
             tourMessage = true;
-        });
+        }, only);
         shell.Children.Add(tour);
     }
 
@@ -270,10 +272,10 @@ internal sealed class MainWindow : Window
             nav.Children.Add(b); pages.Add((key, make, b));
         }
         Add("home", "⌂", () => new HomePage(session, Toast, ToggleAsync, Navigate, OpenWizard, RestartTours));
-        Add("tuning", "🎚", () => new TuningPage(session));
-        Add("calibration", "◎", () => new CalibrationPage(session));
         Add("profiles", "☰", () => new ProfilesPage(session, p => { if (cache.TryGetValue("tuning", out var t)) ((TuningPage)t).LoadFromProfile(p); RefreshHeader(); }));
-        Add("measure", "⏱", () => new MeasurePage(session));
+        Add("tuning", "🎚", () => new TuningPage(session, () => Navigate("measure")));
+        Add("calibration", "◎", () => new CalibrationPage(session));
+        Add("measure", "⏱", () => new TestPage(session));
         Add("diag", "✚", () => new DiagPage(session));
         Add("settings", "⚙", () => new SettingsPage(session, OnLanguageChanged, OpenWizard, new DisplayActions(ApplyTextSize, OnPaletteChanged, () => UpdateCard.Make(session, updater, InstallUpdate))));
         var navBorder = new Border { Background = Ui.Panel, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = nav };
@@ -460,7 +462,7 @@ internal sealed class MainWindow : Window
             case HomePage h: if (tickCount % 8 == 0) h.Tick(s); break;
             case TuningPage t: t.Tick(s); break;
             case CalibrationPage c: c.Tick(s); break;
-            case MeasurePage m: m.Tick(s); break;
+            case TestPage m: m.Tick(s); break;
             case DiagPage d: d.Tick(s); break;
         }
         if (cache.TryGetValue("calibration", out var cp) && current != "calibration") ((CalibrationPage)cp).Tick(s);   // keeps a running calibration alive
