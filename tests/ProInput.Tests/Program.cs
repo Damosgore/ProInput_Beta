@@ -1599,6 +1599,43 @@ Test("position tap: everything in order, nothing while off, late reader", () =>
     long got = 0, bad = 0; var w = Task.Run(() => { for (int i = 1; i <= 300000; i++) { t.Write(new(i, i), new(i, i)); if (i % 500 == 0) Thread.Yield(); } }); double prev = 0;
     while (!w.IsCompleted || got == 0) while (t.TryRead(out var l, out var r)) { got++; if (l.X != l.Y || l != r || l.X <= prev) bad++; prev = l.X; } True(bad == 0 && got > 0, $"two threads: {bad} bad of {got}");
 });
+Console.WriteLine("Remapping");
+Test("remap: buttons, triggers, swaps, disabled, settings kept", () =>
+{
+    var A = new RemapTarget(RemapKind.Pad, 0); var B = new RemapTarget(RemapKind.Pad, 1); var set = new RemapSettings { Enabled = true }; True(set.ToConfig() == RemapConfig.Off && !RemapConfig.Off.Active);
+    (uint Buttons, double LT, double RT, uint Held, uint Put) Run(RemapSettings s, uint buttons, double lt = 0, double rt = 0) { var c = s.ToConfig(); uint p = 0, b = buttons; double l = lt, r = rt; uint h = c.Take(ref b, ref l, ref r, ref p); return (b, l, r, h, c.Pressed(h)); }
+    // two buttons exchanged, pressed alone and together; the others go through
+    var swap = set.With(0, B).With(1, A); True(Run(swap, 1) is { Buttons: 0, Put: 2 } && Run(swap, 2) is { Buttons: 0, Put: 1 } && Run(swap, 3 | 8) is { Buttons: 8, Put: 3 }); True(Run(swap with { Enabled = false }, 3) is { Buttons: 3, Held: 0, Put: 0 });
+    // disabled, an extra button left alone, a button to a trigger and to the touchpad
+    True(Run(set.With(3, new(RemapKind.Nothing)), 8) is { Buttons: 0, Put: 0, Held: 8 }); True(set.With(17, A).ToConfig() == RemapConfig.Off && Run(set.With(17, A).With(0, B), 1u << 17 | 1) is { Buttons: 1u << 17, Put: 2 }, "only the usual buttons"); True(Run(set.With(2, new(RemapKind.Pad, PadButtons.OutRT)), 4) is { Buttons: 0, Put: 1u << 16 }); True(Run(set.With(4, new(RemapKind.Pad, 20)), 16) is { Put: 1u << 20 });
+    // the triggers: exchanged with their travel, to a button from half way, a key instead
+    var lr = set.With(26, new(RemapKind.Pad, 16)).With(27, new(RemapKind.Pad, 15)); True(Run(lr, 0, .3, .8) is { LT: .8, RT: .3, Held: 0, Put: 0 }); True(Run(set.With(26, new(RemapKind.Pad, 16)), 0, .3, .1) is { LT: 0, RT: .3 }, "the farther of the two");
+    True(Run(set.With(27, A), 0, .2, .7) is { LT: .2, RT: 0, Put: 1 } && Run(set.With(27, A), 0, 0, .3) is { RT: 0, Put: 0 }); True(Run(set.With(26, new(RemapKind.Pad, 15)).With(5, new(RemapKind.Pad, 5)), 32, .4) is { Buttons: 32, LT: .4, Held: 0 }, "to itself: untouched");
+    // pressed from half way, released under a third
+    { var c = set.With(26, A).ToConfig(); uint p = 0; string seen = ""; foreach (double v in new[] { .4, .55, .4, .34, .3, .4 }) { uint b = 0; double l = v, r = 0; seen += c.Take(ref b, ref l, ref r, ref p) != 0 ? "1" : "0"; } True(seen == "011100", seen); }
+    // nonsense in the file is no change; one line per button; kept as saved
+    True(new RemapSettings { Enabled = true, Items = [new(0, RemapKind.Pad, 99), new(1, (RemapKind)42), new(2, RemapKind.Mouse, 7), new(3, RemapKind.Key, 0), null!, new(99, RemapKind.Pad, 1)] }.ToConfig() == RemapConfig.Off); True(set.With(0, A).With(0, B).List.Count == 1 && set.With(0, B).With(0, default).List.Count == 0);
+    var saved = Json.Deserialize<AppSettings>(new AppSettings { Remap = swap.With(9, new(RemapKind.Key, 0x20)) }.ToJson())!.Remap; True(saved.Enabled && saved.Of(9) == new RemapTarget(RemapKind.Key, 0x20) && saved.Of(0) == B && saved.Of(5) == default); True(!new AppSettings().Remap.Enabled);
+    True(Remap.Keys.Distinct().Count() == Remap.Keys.Length && Remap.Keys.All(k => new RemapTarget(RemapKind.Key, k).Valid)); True(Remap.Extended(0x25) && Remap.Extended(0xA3) && !Remap.Extended(0xA2) && !Remap.Extended(0x41) && !Remap.Extended(0x64));
+});
+
+Test("remap: what a pressed button stands for", () =>
+{
+    True(Enumerable.Range(-1, 40).Where(Remap.IsSource).SequenceEqual([.. Enumerable.Range(0, 15), 26, 27])); True(Json.Deserialize<AppSettings>("{}")!.Remap is { Enabled: false, List.Count: 0 }, "settings of an earlier version");
+    True(Remap.TargetOf(0) == new RemapTarget(RemapKind.Pad, 0) && Remap.TargetOf(26) == new RemapTarget(RemapKind.Pad, 15) && Remap.TargetOf(27) == new RemapTarget(RemapKind.Pad, 16) && Remap.TargetOf(20) is { Valid: true } && Remap.TargetOf(17) == null && Remap.TargetOf(15) == null);
+});
+
+Test("remap: keys go down once, go up as they went down", () =>
+{
+    var space = new RemapTarget(RemapKind.Key, 0x20); var click = new RemapTarget(RemapKind.Mouse, 0); var set = new RemapSettings { Enabled = true }.With(0, space).With(1, space).With(2, click).With(3, new(RemapKind.Pad, 1)); var c = set.ToConfig(); True(c.Outside == 7);
+    var k = new RemapKeys(); string log = ""; void Step(uint held, RemapConfig cfg) { log = ""; k.Update(held, cfg, (t, down) => log += (down ? "+" : "-") + (t.Kind == RemapKind.Mouse ? "M" : "K") + t.Code + " "); }
+    Step(1, c); True(log == "+K32 "); Step(1, c); True(log == ""); Step(3, c); True(log == "", "a second button on the same key"); Step(2 | 4 | 8, c); True(log == "+M0 ", log); Step(4, c); True(log == "-K32 "); Step(0, c); True(log == "-M0 " && k.Held == 0);
+    // the settings change while the button is held: what went down goes up
+    Step(1, c); var other = set.With(0, new(RemapKind.Key, 0x41)).ToConfig(); Step(1, other); True(log == "-K32 +K65 ", log); Step(1, set.With(0, default).ToConfig()); True(log == "-K65 ", log); Step(1, c); Step(1, RemapConfig.Off); True(log == "-K32 " && k.Held == 0);
+    // from one button to the other of the same key in one reading: still one press after the other, never stuck
+    Step(1, c); Step(2, c); int down = 0; k = new(); foreach (uint h in new uint[] { 1, 2, 3, 0, 5, 7, 6, 2, 0 }) k.Update(h, c, (t, d) => { if (t == space) down += d ? 1 : -1; True(down is 0 or 1); }); True(down == 0);
+});
+
 Console.WriteLine("Display and tour");
 Test("palettes: what must be told apart stays apart, for the vision they are made for", () =>
 {

@@ -26,6 +26,7 @@ internal static class ReportBuilder
                 ("HidHide", hh + "\nOwned changes file: " + HidHideService.HasOwnedChanges),
                 ("PnP nodes", string.IsNullOrEmpty(HidHideService.LastPnpDump) ? "(not scanned yet)" : HidHideService.LastPnpDump),
                 ("Virtual pads present", DevNode.VirtualPads() is { Count: > 0 } vp ? string.Join("\n", vp) + $"\nleft behind: {b.Ghosts().Count}" + (Bridge.OtherOwner == "" ? "" : "\nother program using the driver: " + Bridge.OtherOwner) : "none"),
+                ("Remapping", session.Settings.Remap is { Enabled: true } rm ? string.Join(", ", rm.List.Where(e => e != null).Select(e => $"{e.Button} > {e.Kind} {e.Code}")) : "off"),
                 ("Overlay for OBS", session.Settings.Overlay is { Enabled: true } ov ? $"on, {ov.Skin}, port {session.Overlay.Port}, pages connected: {session.Overlay.Pages} {session.Overlay.Error}" : "off"),
                 ("Other apps allowed to see the real pad", session.AllowedApps.Count == 0 ? "none (or not activated yet)" : string.Join("\n", session.AllowedApps)),
                 ("Restarts refused by Windows", HidHideService.LastVetoes.Count == 0 ? "none" : string.Join("\n", HidHideService.LastVetoes)),

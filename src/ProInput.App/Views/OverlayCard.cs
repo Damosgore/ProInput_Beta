@@ -24,7 +24,7 @@ internal sealed class OverlayCard : Border
     public OverlayCard(Session s)
     {
         session = s; Ui.Mark(this, "overlay"); pads = [.. skins.Select(k => k.Pad).Distinct()];
-        var on = Ui.Check(Loc.T("ovl.enable"), Set.Enabled, v => { Change(x => x with { Enabled = v, Token = x.Token == "" ? OverlaySettings.NewToken() : x.Token }); Refresh(); }, Loc.T("ovl.enable.hint"));
+        var on = Ui.Check(Loc.T("ovl.enable"), Set.Enabled, v => { Change(x => x with { Enabled = v, Token = x.Token == "" ? OverlaySettings.NewToken() : x.Token }); Refresh(); }, Loc.T("ovl.enable.hint")); Ui.Mark(on, "overlay.enable");
         pad = Chips(Loc.T("ovl.picture"), [.. pads.Select(p => Loc.T("ovl.pad." + p))]); pad.Picked += i => Pick(pad: pads[i]); style = Chips(Loc.T("ovl.style"), [.. Styles.Select(k => Loc.T("ovl.style." + k))]); style.Picked += i => Pick(style: Styles[i]);
         var credit = Ui.Label(Loc.T("ovl.credit"), 12, false, Ui.Muted); name.TextAlignment = credit.TextAlignment = TextAlignment.Center; var view = new Border { Background = Ui.Panel2, CornerRadius = new CornerRadius(8), Padding = new Thickness(8), Margin = new Thickness(0, 4, 0, 4), Child = Ui.Stack(picture, name, credit) };
         var position = new ChipSelector([Loc.T("ovl.sent"), Loc.T("ovl.real")], 2); position.Select(Set.Real ? 1 : 0); position.Picked += i => Change(x => x with { Real = i == 1 });
@@ -67,7 +67,7 @@ internal sealed class OverlayCard : Border
         foreach (var c in Colours.Prepend("").Where(c => c == "" || !c.Equals(skin.Accent, StringComparison.OrdinalIgnoreCase)))
         {
             bool sel = Set.Accent.Equals(c, StringComparison.OrdinalIgnoreCase) || c == "" && Set.Accent.Equals(skin.Accent, StringComparison.OrdinalIgnoreCase);
-            var dot = new Button { Width = 38, Height = 34, Margin = new Thickness(0, 0, 8, 6), Background = Ui.B(c == "" ? skin.Accent : c), BorderBrush = sel ? Ui.Text : Ui.Line, BorderThickness = new Thickness(sel ? 3 : 1), ToolTip = c == "" ? Loc.T("ovl.colour.own") : c };
+            var dot = new Button { Template = Ui.Swatch, Cursor = System.Windows.Input.Cursors.Hand, Width = 38, Height = 34, Margin = new Thickness(0, 0, 8, 6), Background = Ui.B(c == "" ? skin.Accent : c), BorderBrush = sel ? Ui.Text : Ui.Line, BorderThickness = new Thickness(sel ? 3 : 1), ToolTip = c == "" ? Loc.T("ovl.colour.own") : c };
             System.Windows.Automation.AutomationProperties.SetName(dot, c == "" ? Loc.T("ovl.colour.own") : c); dot.Click += (_, _) => { Change(x => x with { Accent = c }); Refresh(); }; colours.Children.Add(dot);
         }
         ShowStatus();

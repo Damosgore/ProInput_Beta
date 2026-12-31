@@ -7,7 +7,7 @@ public static class AppPaths
     public const string DataFolderName = "RLInputLab";
     /// <summary>Single-instance mutex. Same name as in earlier versions so an old and a new copy can never run together during an update.</summary>
     public const string SingleInstanceName = "RLInputLab.SingleInstance";
-    public const string Version = "0.16.0";
+    public const string Version = "0.17.0";
     public static string Root { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataFolderName);
     public static string Profiles => Path.Combine(Root, "profiles");
     public static string Logs => Path.Combine(Root, "logs");
@@ -182,6 +182,7 @@ public sealed record AppSettings
     public UpdateSettings Updates { get; init; } = new();
     public SwitchSettings Switch { get; init; } = new();
     public OverlaySettings Overlay { get; init; } = new();
+    public RemapSettings Remap { get; init; } = new();
 
     // ---- flat shortcuts (never written to the file) ----
     [LegacyFlat] public string Language { get => General.Language; init => General = General with { Language = value }; }
@@ -234,7 +235,7 @@ public sealed record AppSettings
     public static AppSettings Load(string? path = null)
     {
         path ??= AppPaths.SettingsFile;
-        try { if (File.Exists(path)) return Migrate(Json.Deserialize<AppSettings>(File.ReadAllText(path)) ?? new()); } catch (Exception e) { Log.Handled("Reading the settings (defaults used)", e); }
+        try { if (File.Exists(path)) { var s = Migrate(Json.Deserialize<AppSettings>(File.ReadAllText(path)) ?? new()); return s with { Remap = s.Remap ?? new() }; } } catch (Exception e) { Log.Handled("Reading the settings (defaults used)", e); }
         return new AppSettings() with { SettingsVersion = CurrentVersion };
     }
 

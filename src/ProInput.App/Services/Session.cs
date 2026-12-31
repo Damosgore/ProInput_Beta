@@ -44,7 +44,7 @@ internal sealed partial class Session : IDisposable
             Bridge.Settings = cur.Profile;
         }
         else { ApplyProfile(Profile.Default, Loc.T("preset.native")); undo = null; }
-        Overlay = new OverlayServer(Bridge); ApplyOverlay();
+        Overlay = new OverlayServer(Bridge); ApplyOverlay(); ApplyRemap();
         LoadAside(); watch = new GameWatch(s.Switch.Game, s.Switch.Usual);
     }
 
@@ -54,8 +54,12 @@ internal sealed partial class Session : IDisposable
         Settings = f(Settings); Settings.Save(); Bridge.ForwardRumble = Settings.ForwardRumble; Bridge.DriverBoost = Settings.DriverBoost; Bridge.InputPriority = Settings.InputPriority;
         Bridge.PerfModeLevel = Settings.PerfMode; Bridge.ButtonsImmediate = Settings.ButtonsImmediate;
         Bridge.Extras = Settings.Extras; Bridge.PreferredCore = Settings.PreferredCore; Bridge.SdlPumpThread = Settings.SdlPumpThread; Bridge.VirtualPad = VirtualPads.Parse(Settings.VirtualPad);
-        Bridge.Shortcuts = new ShortcutMap(Settings.Switch); ApplyOverlay();
+        Bridge.Shortcuts = new ShortcutMap(Settings.Switch); ApplyOverlay(); ApplyRemap();
     }
+
+    /// <summary>The keyboard, only while a key is being chosen in the Remapping tab.</summary>
+    public readonly KeyCatcher Keys = new(); RemapSettings? remapFor;
+    void ApplyRemap() { if (!ReferenceEquals(remapFor, Settings.Remap)) { remapFor = Settings.Remap; Bridge.Remap = remapFor.ToConfig(); } }
 
     /// <summary>The virtual pad was dropped because the driver failed (or the engine crashed): lift the cloak on the real pad and give the power plan back,
     /// otherwise the game would be left with no pad at all. Skipped while an activation or test is running (it handles its own errors).</summary>
@@ -114,5 +118,5 @@ internal sealed partial class Session : IDisposable
     OverlaySettings? overlayFor;
     void ApplyOverlay() { if (!ReferenceEquals(overlayFor, Settings.Overlay)) { overlayFor = Settings.Overlay; Overlay.Apply(overlayFor); } }
 
-    public void Dispose() { Overlay.Dispose(); Bridge.Dispose(); }
+    public void Dispose() { Overlay.Dispose(); Keys.Dispose(); Bridge.Dispose(); }
 }

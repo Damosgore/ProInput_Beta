@@ -1,4 +1,26 @@
-# ProInput 0.16.0 — Journal des versions / Changelog
+# ProInput 0.17.0 — Journal des versions / Changelog
+
+## Remappage des boutons / Button remapping (0.17.0)
+
+**FR**
+- **Onglet Remappage** : chaque bouton habituel et chaque gâchette peut devenir un autre bouton, une touche du clavier, un bouton de souris, ou ne rien faire.
+  - *Remapper un bouton* : appuyez sur le bouton à changer, puis sur ce qu'il doit faire. Tout peut aussi se choisir dans une liste.
+  - Une gâchette remappée sur l'autre garde sa course. Sur un bouton ou une touche, elle compte comme pressée à partir de la moitié.
+  - Un appui reste un appui : aucune répétition, aucune suite d'actions. La molette tourne d'un cran par appui.
+  - Désactivé par défaut. Il agit seulement quand la manette virtuelle est active. Chaque ligne a son bouton *Réinitialiser*.
+  - Les palettes et les autres boutons en plus ne sont pas concernés.
+- **Visite guidée** : des bulles pour les onglets Remappage et Overlay.
+- **Overlay pour OBS** : une pastille de couleur garde sa couleur quand la souris passe dessus.
+
+**EN**
+- **Remapping tab**: each usual button and each trigger can become another button, a keyboard key, a mouse button, or do nothing.
+  - *Remap a button*: press the button to change, then what it must do. Everything can also be chosen in a list.
+  - A trigger remapped to the other one keeps its travel. On a button or a key, it counts as pressed from half way.
+  - One press stays one press: nothing is repeated, no series of actions. The wheel turns by one notch per press.
+  - Off by default. It only works while the virtual controller is on. Each line has its own *Reset* button.
+  - Paddles and other extra buttons are not concerned.
+- **Guided tour**: bubbles for the Remapping and Overlay tabs.
+- **Overlay for OBS**: a colour keeps its colour when the mouse is over it.
 
 ## Onglet Test et overlay pour OBS / Test tab and overlay for OBS (0.16.0)
 

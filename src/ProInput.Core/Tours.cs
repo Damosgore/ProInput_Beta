@@ -20,6 +20,8 @@ public static class Tours
         ["calibration"] = [S(1), S(2, "cal.choice"), S(3, "cal.start", "cal.card"), S(4, "cal.fixes", "cal.card"), S(5, "cal.center", "cal.card"), S(6, "cal.asym"), New(1, Adv(7, "cal.filters"))],
         ["profiles"] = [S(1, "prof.builtin"), S(2, "prof.save"), New(1, S(3, "prof.mine")), S(4, "prof.undo", "prof.mine"), New(1, S(5, "prof.switch")), New(1, S(6, "prof.game"))],
         ["measure"] = [New(1, S(1, "test.tabs")), New(1, S(2, "test.start")), New(1, S(3, "test.save"))],
+        ["remap"] = [S(1, "remap.enable"), S(2, "remap.ask")],
+        ["overlay"] = [S(1, "overlay.enable")],
         ["diag"] = [S(1, "diag.check"), S(2, "diag.restore"), S(3, "diag.recovery"), New(1, S(5, "diag.health")), S(4, "diag.report")],
         ["settings"] = [S(1, "set.text"), S(2, "set.colors"), S(3, "set.updates"), S(4, "set.hide"), S(5, "set.autostart"), S(6, "set.startup"), S(7, "set.pad"), S(8, "set.extras")],
     };

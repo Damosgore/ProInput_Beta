@@ -91,6 +91,16 @@ internal static class Ui
         b.Click += onClick; return b;
     }
 
+    /// <summary>The template of a button that shows a colour: the colour stays under the pointer, and only gets a little lighter.</summary>
+    public static readonly ControlTemplate Swatch = MakeSwatch();
+    static ControlTemplate MakeSwatch()
+    {
+        var box = new FrameworkElementFactory(typeof(Border), "box"); box.SetValue(Border.CornerRadiusProperty, new CornerRadius(5)); box.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        box.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty)); box.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+        var over = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true }; over.Setters.Add(new Setter(UIElement.OpacityProperty, .8, "box"));
+        var t = new ControlTemplate(typeof(Button)) { VisualTree = box }; t.Triggers.Add(over); t.Seal(); return t;
+    }
+
     public static Border Card(UIElement content, double pad = 16) => new()
     {
         Background = Panel, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),

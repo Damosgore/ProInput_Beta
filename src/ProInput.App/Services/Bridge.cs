@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using HIDMaestro;
 namespace ProInput;
 
-public readonly record struct State(Vec L, Vec R, double LT, double RT, uint Buttons);
+public readonly record struct State(Vec L, Vec R, double LT, double RT, uint Buttons, uint Remaps = 0);      // Remaps: the remapped buttons that are held, by the place of the real button (never sent)
 public record Device(uint Id, string Name, string Path, ushort Vid, ushort Pid)
 {
     public PadSignature Signature => new(Vid, Pid, Name);

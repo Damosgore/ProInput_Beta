@@ -92,6 +92,27 @@ internal sealed partial class Bridge
     /// <summary>All stick positions, for the turns of the guided calibration.</summary>
     public readonly StickTap Tap = new();
 
+    // ---- Remapped buttons ----
+    /// <summary>The buttons of the source as read, before any change (usual ones and touchpad as SDL numbers them, then LT and RT): what the Remapping tab shows.</summary>
+    public volatile uint RawButtons;
+    /// <summary>The buttons sent as something else (see RemapConfig), and what presses the keys.</summary>
+    public volatile RemapConfig Remap = RemapConfig.Off;
+    /// <summary>While a button is being chosen, the remapped ones press no key and no mouse button.</summary>
+    public volatile bool HoldKeys;
+    readonly KeySender keySender = new(); uint keysHeld, pulledRaw, pulledRemap; RemapConfig keysFor = RemapConfig.Off;
+    /// <summary>Input thread: the held buttons that press a key; only a change goes to the thread that presses it.</summary>
+    void PressKeys(uint held, RemapConfig config) { held &= config.Outside; if (held == keysHeld && (held == 0 || ReferenceEquals(config, keysFor))) return; keysHeld = held; keysFor = config; keySender.Set(held, config); }
+    void PublishRaw(uint b, double lt, double rt)
+    {
+        pulledRaw = PadButtons.Pulled(lt, 1, pulledRaw) | PadButtons.Pulled(rt, 2, pulledRaw);
+        RawButtons = b & (ExtraButtonMap.Usual | ExtraButtonMap.Touchpad) | (pulledRaw & 1) << PadButtons.LeftTrigger | (pulledRaw >> 1) << PadButtons.RightTrigger;
+    }
+    State FromXInputRemapped(in XInputNative.XState x)
+    {
+        var s = FromXInput(in x); PublishRaw(s.Buttons, s.LT, s.RT); var k = Remap; if (!k.Active) return s;
+        uint b = s.Buttons; double lt = s.LT, rt = s.RT; uint held = k.Take(ref b, ref lt, ref rt, ref pulledRemap); return s with { Buttons = b, LT = lt, RT = rt, Remaps = held };
+    }
+
     static State FromXInput(in XInputNative.XState x)
     {
         ushort w = x.Pad.Buttons; uint b = 0;
@@ -169,10 +190,11 @@ internal sealed partial class Bridge
     {
         double A(int i) => Norm(SDL.SDL_GetGamepadAxis(pad, i));
         uint b = 0; for (int i = 0; i < 21; i++) if (SDL.SDL_GetGamepadButton(pad, i)) b |= 1u << i;
+        double lt = Math.Max(0, A(4)), rt = Math.Max(0, A(5)); PublishRaw(b, lt, rt); uint held = Remap.Take(ref b, ref lt, ref rt, ref pulledRemap);
         var v = ActivePad;
         b = ExtraButtonMap.Apply(b, extras, v.NativeExtras);
         if (v.HasTouchpad) ReadTouch(); else touch = default;
-        return new(new(A(0), -A(1)), new(A(2), -A(3)), Math.Max(0, A(4)), Math.Max(0, A(5)), b);   // engine convention: Y positive = up
+        return new(new(A(0), -A(1)), new(A(2), -A(3)), lt, rt, b, held);   // engine convention: Y positive = up
     }
 
     // Touchpad fingers of the source (SDL: 0..1 across the pad) → the virtual pad's own coordinates

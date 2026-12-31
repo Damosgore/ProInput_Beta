@@ -59,6 +59,9 @@ internal static class UiCheck
     }
     static async Task Click(DependencyObject from, string key) { if (First<Button>(from, b => b.IsVisible && b.IsEnabled && b.Content as string == Loc.T(key)) is not { } b) { problems.Add($"no button \"{Loc.T(key)}\""); return; } b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Idle(); }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     static T Private<T>(object of, string field) => (T)of.GetType().GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(of)!;
 
     /// <summary>The windows and cards that need more than opening a page: assistant, share code, guided tuning, shortcuts, health results, filters.</summary>
@@ -83,10 +86,34 @@ internal static class UiCheck
         {
             var probe = await VisibilityProbe.RunAsync(); notes.Add($"probe: XInput {probe.XInput.Count}, joysticks {probe.Joysticks.Count}, raw {(probe.Raw == null ? "missing" : string.Join(" | ", probe.Raw))}"); if (probe.Raw == null) problems.Add("probe: Raw Input not read");
         }
+        // remapping: the page with some changes, the whole list, a choice by pressing, then real keys on this machine
+        {
+            var set = new RemapSettings { Enabled = true }.With(0, new(RemapKind.Pad, 1)).With(1, new(RemapKind.Pad, 0)).With(5, new(RemapKind.Nothing)).With(9, new(RemapKind.Key, 0x20)).With(10, new(RemapKind.Mouse, 5)).With(26, new(RemapKind.Pad, 16));
+            session.SaveSettings(x => x with { Remap = set }); win.OnLanguageChanged(lang == "fr" ? "en" : "fr"); win.OnLanguageChanged(lang); win.Navigate("remap"); await Idle(); Picture($"{lang}-remap"); Texts(Root, "remap"); RemapSettings Now() => session.Settings.Remap;
+            if (First<RemapPage>(Root, c => c.IsVisible) is { } remap)
+            {
+                var chosen = First<ComboBox>(remap, c => c.IsVisible)!; if (chosen.SelectedItem?.ToString() != RemapPage.OutputName(1)) problems.Add("remap: shows " + chosen.SelectedItem); chosen.IsDropDownOpen = true; await Idle(); if (chosen.Items.Count < 100) problems.Add($"remap: {chosen.Items.Count} choices"); chosen.SelectedIndex = 0; chosen.IsDropDownOpen = false; await Idle(); if (Now().Of(0).Kind != RemapKind.Same || Now().List.Count != 5) problems.Add("remap: the choice is not kept");
+                First<ScrollViewer>(remap, x => x.IsVisible && x.ScrollableHeight > 0)?.ScrollToEnd(); await Idle(); Picture($"{lang}-remap-end"); Texts(Root, "remap end");
+                var c = Private<RemapCapture>(remap, "capture"); c.AskSource(); await Idle(); Picture($"{lang}-ask-source"); Texts(Root, "ask source"); c.GotSource(1, -1); await Idle(); Picture($"{lang}-ask-target"); Texts(Root, "ask target"); c.GotTarget(2, -1); await Idle(); if (c.IsOpen || Now().Of(0) != new RemapTarget(RemapKind.Pad, 1)) problems.Add("ask: A is not B"); Picture($"{lang}-ask-done");
+                c.AskTarget(0); c.GotTarget(1, -1); if (Now().Of(0).Kind != RemapKind.Same) problems.Add("ask: A on A is not the usual function"); c.AskSource(); c.GotSource(0, 0x41); await Idle(); Picture($"{lang}-ask-key"); Texts(Root, "ask key"); c.Close();
+                // real keys: caught while choosing, twice in a row, then left alone
+                async Task Tap(byte vk) { keybd_event(vk, 0, 0, IntPtr.Zero); await Task.Delay(40); keybd_event(vk, 0, 2, IntPtr.Zero); await Task.Delay(260); await Idle(); }
+                foreach (byte vk in new byte[] { 0x87, 0x20 }) { c.AskTarget(3); await Task.Delay(100); await Tap(vk); if (Now().Of(3) != new RemapTarget(RemapKind.Key, vk) || c.IsOpen) problems.Add($"ask: key {vk:X2} not caught, {Now().Of(3)}"); }
+                if (session.Bridge.HoldKeys || typeof(KeyCatcher).GetField("thread", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(session.Keys) != null) problems.Add("ask: the keyboard is still listened to");
+                int had = Now().List.Count; await Click(remap, "remap.back"); if (had == 0 || Now().List.Count != had - 1) problems.Add($"remap: one button put back, {had} then {Now().List.Count}");
+            }
+            else problems.Add("no remapping page");
+            using (var keys = new KeySender())
+            {
+                var c = new RemapSettings { Enabled = true }.With(0, new(RemapKind.Key, 0x87)).With(1, new(RemapKind.Mouse, 4)).With(2, new(RemapKind.Key, 0x25)).ToConfig(); bool Down(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0; string See() => $"{(Down(0x87) ? 1 : 0)}{(Down(6) ? 1 : 0)}{(Down(0x25) ? 1 : 0)}{(Down(0x64) ? 1 : 0)}";
+                string told = See(); foreach (uint held in new uint[] { 1, 3, 4, 0 }) { keys.Set(held, c); await Task.Delay(120); told += " " + See(); } notes.Add("remap keys (F24, side button, left arrow, numeric 4): " + told); if (told != "0000 1000 1100 0010 0000") problems.Add("remap: keys " + told); keys.Set(1, c); await Task.Delay(120);
+            }
+            await Task.Delay(120); if ((GetAsyncKeyState(0x87) & 0x8000) != 0) problems.Add("remap: a key stays down after the end"); session.SaveSettings(x => x with { Remap = new() });
+        }
         // overlay: the card, then a real page of the server on this machine
         {
             session.SaveSettings(x => x with { Overlay = new OverlaySettings { Enabled = true, Token = OverlaySettings.NewToken() } }); win.OnLanguageChanged(lang == "fr" ? "en" : "fr"); win.OnLanguageChanged(lang); win.Navigate("settings"); await Idle(); if (First<OverlayCard>(Root, c => c.IsVisible) != null) problems.Add("overlay: still in the settings"); win.Navigate("overlay"); await Idle();
-            if (First<OverlayCard>(Root, c => c.IsVisible) is { } card) { card.BringIntoView(); await Idle(); Picture($"{lang}-overlay"); First<ScrollViewer>(Root, x => x.IsVisible && x.ScrollableHeight > 0)?.PageDown(); await Idle(); Picture($"{lang}-overlay-obs"); Texts(Root, "overlay");
+            if (First<OverlayCard>(Root, c => c.IsVisible) is { } card) { var dot = (Button)Private<WrapPanel>(card, "colours").Children[2]; dot.BringIntoView(); await Idle(); var at = dot.PointToScreen(new Point(dot.ActualWidth / 2, dot.ActualHeight / 2)); SetCursorPos((int)at.X, (int)at.Y); await Task.Delay(150); await Idle(); notes.Add($"{lang} swatch under the pointer: {dot.IsMouseOver}"); Picture($"{lang}-overlay-hover"); SetCursorPos(0, 0); card.BringIntoView(); await Idle(); Picture($"{lang}-overlay"); First<ScrollViewer>(Root, x => x.IsVisible && x.ScrollableHeight > 0)?.PageDown(); await Idle(); Picture($"{lang}-overlay-obs"); Texts(Root, "overlay");
                 // one choice at a time: the others stay
                 void Choose(string field, int i) => Private<Action<int>>(Private<ChipSelector>(card, field), "Picked")(i); string Skin() => session.Settings.Overlay.Skin; Choose("pad", 0); Choose("style", 1); if (Skin() != "xbox-blanc-dessin") problems.Add("overlay choice: " + Skin()); ((Action<int>)typeof(ChipSelector).GetField("Picked", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(Private<Border>(card, "toneBox").Child)!)(0); if (Skin() != "xbox-noir-dessin") problems.Add("overlay colour: " + Skin());
                 Choose("pad", 2); if (Skin() != "ps5-noir-dessin") problems.Add("overlay controller: " + Skin()); Choose("pad", 1); Choose("style", 0); if (Skin() != "ps4-noir-3d" || Private<System.Windows.Controls.Image>(card, "picture").Source == null) problems.Add("overlay: " + Skin()); await Idle(); card.BringIntoView(); await Idle(); Picture($"{lang}-overlay-ps4"); } else problems.Add("no overlay card");

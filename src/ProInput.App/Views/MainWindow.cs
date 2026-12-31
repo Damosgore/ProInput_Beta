@@ -274,6 +274,7 @@ internal sealed class MainWindow : Window
         Add("home", "⌂", () => new HomePage(session, Toast, ToggleAsync, Navigate, OpenWizard, RestartTours));
         Add("profiles", "☰", () => new ProfilesPage(session, p => { if (cache.TryGetValue("tuning", out var t)) ((TuningPage)t).LoadFromProfile(p); RefreshHeader(); }));
         Add("tuning", "🎚", () => new TuningPage(session, () => Navigate("measure")));
+        Add("remap", "⇄", () => new RemapPage(session));
         Add("calibration", "◎", () => new CalibrationPage(session));
         Add("measure", "⏱", () => new TestPage(session));
         Add("overlay", "🎥", () => new OverlayPage(session));
@@ -462,6 +463,7 @@ internal sealed class MainWindow : Window
         {
             case HomePage h: if (tickCount % 8 == 0) h.Tick(s); break;
             case TuningPage t: t.Tick(s); break;
+            case RemapPage r: r.Tick(s); break;
             case CalibrationPage c: c.Tick(s); break;
             case TestPage m: m.Tick(s); break;
             case DiagPage d: d.Tick(s); break;

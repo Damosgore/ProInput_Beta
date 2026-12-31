@@ -94,7 +94,7 @@ internal sealed partial class Bridge
                             UpdateUs.Add(iterUpdUs = (Stopwatch.GetTimestamp() - u0) * 1e6 / Stopwatch.Frequency);
                         }
                         bool readOk = XInputNative.TryGetEx(xslot, out var xs);
-                        if (readOk) { fastState = FromXInput(in xs); fast = true; }
+                        if (readOk) { fastState = FromXInputRemapped(in xs); fast = true; }
                         else Interlocked.Increment(ref xinputFailures);
                         // Time criteria on an uninterrupted run of failures (see ReadFailureGate): hold the last state for a very short time, then neutral, then the source is lost.
                         var verdict = gate.Update(readOk, now, Stopwatch.Frequency);
@@ -170,7 +170,8 @@ internal sealed partial class Bridge
                 if (connected)
                 {
                     raw = source = fast ? fastState : ReadDirect(); reads++;
-                    uint sentButtons = gate2.Feed(raw.Buttons, shortcuts, out int shortcut); if (sentButtons != raw.Buttons) raw = raw with { Buttons = sentButtons };
+                    // a profile shortcut looks at the real buttons, remapped or not; the direction it hides is hidden from the remapping too
+                    uint moved = raw.Remaps & ExtraButtonMap.Usual, sentButtons = gate2.Feed(raw.Buttons | moved, shortcuts, out int shortcut); if (sentButtons != (raw.Buttons | moved)) raw = raw with { Buttons = sentButtons & ~moved, Remaps = raw.Remaps & (sentButtons | ~ExtraButtonMap.Usual) };
                     if (shortcut >= 0) RaiseShortcut(shortcuts.Profile(shortcut));
                     bool rawChanged = !haveRaw || raw != previous;
                     if (rawChanged) { changes++; previous = raw; haveRaw = true; Tap.Write(raw.L, raw.R, now); }
@@ -189,14 +190,21 @@ internal sealed partial class Bridge
                         curWire = EncodeWire(outp); haveOut = true; outFor = p;
                         CalcUs.Add((Stopwatch.GetTimestamp() - t0) * 1e6 / Stopwatch.Frequency);
                     }
-                    if (watchers != 0 && now - lastWatch >= Stopwatch.Frequency / 250) { watchBox.Write((source, outp)); lastWatch = now; }      // for the picture in OBS, only while a page asks for it
+                    // remapped buttons: what they press on the virtual pad, and on the keyboard and mouse; the cached engine result is left as it is
+                    var sendOut = outp; var sendWire = curWire; var rcfg = Remap; PressKeys(ctrl == null || HoldKeys ? 0 : raw.Remaps, rcfg);
+                    if (raw.Remaps != 0 && rcfg.Pressed(raw.Remaps) is var put && put != 0)
+                    {
+                        sendOut = outp with { Buttons = outp.Buttons | (put & (ExtraButtonMap.Usual | ExtraButtonMap.Touchpad)), LT = (put & 1u << PadButtons.OutLT) != 0 ? 1 : outp.LT, RT = (put & 1u << PadButtons.OutRT) != 0 ? 1 : outp.RT };
+                        sendWire = EncodeWire(sendOut);
+                    }
+                    if (watchers != 0 && now - lastWatch >= Stopwatch.Frequency / 250) { watchBox.Write((source.Remaps == 0 ? source : source with { Buttons = source.Buttons | source.Remaps & ExtraButtonMap.Usual, LT = (source.Remaps & 1u << PadButtons.LeftTrigger) != 0 ? 1 : source.LT, RT = (source.Remaps & 1u << PadButtons.RightTrigger) != 0 ? 1 : source.RT }, sendOut)); lastWatch = now; }      // for the picture in OBS, only while a page asks for it
                     if (ctrl != previousCtrl) { haveSent = false; previousCtrl = ctrl; sched.Reset(); autoLim.Reset(); }
                     if (ctrl != null)
                     {
                         // Auto: a report is sent when what would go on the wire (16-bit sticks, 8-bit triggers, buttons) differs from the last one.
                         // Fixed rate: absolute deadlines, never a burst after a late iteration. With "buttons immediate", a button change does not wait
                         // for the deadline (the analog part of that report stays what the rate limit last let through).
-                        var w = curWire; bool buttonsOnly = false, due;
+                        var w = sendWire; bool buttonsOnly = false, due;
                         // the touchpad is not part of the wire form: a finger that moves counts as a change on its own (otherwise it would only go out with the next stick or button change)
                         bool touchChanged = activePad.HasTouchpad && sendTouchCounter != lastSentTouch;
                         if (p.OutputHz == 0)
@@ -211,7 +219,7 @@ internal sealed partial class Bridge
                         }
                         if (due)
                         {
-                            var toSend = buttonsOnly ? lastSentState with { Buttons = outp.Buttons } : outp;
+                            var toSend = buttonsOnly ? lastSentState with { Buttons = sendOut.Buttons } : sendOut;
                             long t = Stopwatch.GetTimestamp();
                             try
                             {
@@ -225,7 +233,7 @@ internal sealed partial class Bridge
                         long r0 = Stopwatch.GetTimestamp(); PumpRumble(now, ref lastRumble); iterRumbleUs = (Stopwatch.GetTimestamp() - r0) * 1e6 / Stopwatch.Frequency;
                     }
                 }
-                else { raw = source = outp = default; haveSent = false; haveOut = false; previousCtrl = null; }
+                else { PressKeys(0, RemapConfig.Off); raw = source = outp = default; haveSent = false; haveOut = false; previousCtrl = null; }
                 wasConnected = connected;
                 double elapsed = (now - epoch) / (double)Stopwatch.Frequency;
                 if (elapsed >= 1) { rateR = reads / elapsed; rateC = changes / elapsed; rateS = sends / elapsed; reads = changes = sends = 0; epoch = now; gcMark = GC.GetTotalPauseDuration(); }
@@ -247,6 +255,7 @@ internal sealed partial class Bridge
         catch (Exception e) { Log.Error("Engine thread crashed", e); error = e.Message; state = BridgeState.Error; RaiseFaulted("The input engine crashed: " + e.Message); }
         finally
         {
+            keySender.Dispose();
             try { StopInternal(false); } catch (Exception e) { Log.Error("StopInternal", e); }
             pumpPad = IntPtr.Zero; pumpQuit = true; try { pumpThread?.Join(1000); } catch (Exception e) { Log.Handled("Stopping the SDL pump thread", e); }
             try { if (initialized) { ClosePad(); SDL.SDL_Quit(); } } catch (Exception e) { Log.Error("SDL shutdown", e); }
