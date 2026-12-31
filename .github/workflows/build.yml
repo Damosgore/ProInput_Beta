@@ -68,7 +68,8 @@ jobs:
         run: |
           dotnet publish src/ProInput.App/ProInput.App.csproj -c Release -r win-x64 --self-contained true -p:UiCheck=true -o dist/UiCheck
           if ($LASTEXITCODE -ne 0) { throw "The checking copy does not compile" }
-          $p = Start-Process dist/UiCheck/ProInput.exe -ArgumentList '--ui-check', "$PWD\dist\ui" -PassThru
+          # from its own folder, as when it is installed: Windows looks there first for some files
+          $p = Start-Process dist/UiCheck/ProInput.exe -ArgumentList '--ui-check', "$PWD\dist\ui" -WorkingDirectory dist/UiCheck -PassThru
           if (-not $p.WaitForExit(600000)) { $p.Kill(); throw "The interface check did not finish" }
           if (Test-Path dist/ui/result.txt) { Get-Content dist/ui/result.txt; Get-Content dist/ui/result.txt | Where-Object { $_ -like 'PROBLEM*' } | Select-Object -First 9 | ForEach-Object { "::error::$_" } }
           if ($p.ExitCode -ne 0) { throw "Interface check: exit code $($p.ExitCode)" }
