@@ -59,6 +59,8 @@ internal static class UiCheck
     }
     static async Task Click(DependencyObject from, string key) { if (First<Button>(from, b => b.IsVisible && b.IsEnabled && b.Content as string == Loc.T(key)) is not { } b) { problems.Add($"no button \"{Loc.T(key)}\""); return; } b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Idle(); }
 
+    static T Private<T>(object of, string field) => (T)of.GetType().GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(of)!;
+
     /// <summary>The windows and cards that need more than opening a page: assistant, share code, guided tuning, shortcuts, health results, filters.</summary>
     static async Task Tools(string lang)
     {
