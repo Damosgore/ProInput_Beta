@@ -85,7 +85,7 @@ internal static class UiCheck
         }
         // overlay: the card, then a real page of the server on this machine
         {
-            session.SaveSettings(x => x with { Overlay = new OverlaySettings { Enabled = true, Token = OverlaySettings.NewToken() } }); win.OnLanguageChanged(lang == "fr" ? "en" : "fr"); win.OnLanguageChanged(lang); win.Navigate("settings"); await Idle();
+            session.SaveSettings(x => x with { Overlay = new OverlaySettings { Enabled = true, Token = OverlaySettings.NewToken() } }); win.OnLanguageChanged(lang == "fr" ? "en" : "fr"); win.OnLanguageChanged(lang); win.Navigate("settings"); await Idle(); if (First<OverlayCard>(Root, c => c.IsVisible) != null) problems.Add("overlay: still in the settings"); win.Navigate("overlay"); await Idle();
             if (First<OverlayCard>(Root, c => c.IsVisible) is { } card) { card.BringIntoView(); await Idle(); Picture($"{lang}-overlay"); First<ScrollViewer>(Root, x => x.IsVisible && x.ScrollableHeight > 0)?.PageDown(); await Idle(); Picture($"{lang}-overlay-obs"); Texts(Root, "overlay");
                 // one choice at a time: the others stay
                 void Choose(string field, int i) => Private<Action<int>>(Private<ChipSelector>(card, field), "Picked")(i); string Skin() => session.Settings.Overlay.Skin; Choose("pad", 0); Choose("style", 1); if (Skin() != "xbox-blanc-dessin") problems.Add("overlay choice: " + Skin()); ((Action<int>)typeof(ChipSelector).GetField("Picked", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(Private<Border>(card, "toneBox").Child)!)(0); if (Skin() != "xbox-noir-dessin") problems.Add("overlay colour: " + Skin());
@@ -97,7 +97,7 @@ internal static class UiCheck
                 while (frame == "") { int n = 0; System.Net.WebSockets.WebSocketReceiveResult r; do { r = await ws.ReceiveAsync(new ArraySegment<byte>(buf, n, buf.Length - n), limit.Token); n += r.Count; } while (!r.EndOfMessage); string t = Encoding.UTF8.GetString(buf, 0, n); if (t[0] != '{') frame = t; else if (t.StartsWith("{\"skin\":")) picture = true; }
                 if (frame != "0,0,0,0,0,0,0" || picture != skins > 0 || o.Pages != 1) problems.Add($"overlay: {frame}, picture {picture} of {skins}, pages {o.Pages}");
             }
-            session.SaveSettings(x => x with { Overlay = x.Overlay with { Enabled = false } }); await Task.Delay(300); if (o.Pages != 0) problems.Add("overlay: page still served after it was turned off");
+            session.SaveSettings(x => x with { Overlay = x.Overlay with { Enabled = false } }); await Task.Delay(300); win.OnLanguageChanged(lang == "fr" ? "en" : "fr"); win.OnLanguageChanged(lang); win.Navigate("overlay"); await Idle(); Picture($"{lang}-overlay-off"); if (o.Pages != 0) problems.Add("overlay: page still served after it was turned off");
         }
         // unsaved changes go with their profile and come back with it
         session.Store.Save("Essai", Presets.All[3].Profile); session.UpdateProfile(session.Bridge.Settings with { Left = new Stick(Dead: .11) }); session.SaveSettings(x => x with { Switch = x.Switch.WithShortcut(11, "user:Essai").WithGame("RocketLeague.exe", "preset:damos").WithGame("other.exe", "user:Gone") });

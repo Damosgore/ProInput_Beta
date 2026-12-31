@@ -8,8 +8,8 @@
   - *Circularité* : avec un joint torique autour du stick, ou au bord. Le tracé est comparé à un cercle parfait, avant et après la calibration de ProInput.
   - *Résolution et linéarité* : trois poussées lentes. Nombre de positions réelles une fois le bruit retiré, linéarité, plus petit pas, zone morte interne et trous. La médiane des 10 derniers tests est gardée pour chaque manette.
   - *Bruit des sticks* : 10 secondes sans rien toucher. Le bruit des quatre axes s'affiche à la même échelle, et un axe nettement plus bruité que les autres est signalé.
-- **Overlay pour OBS** (onglet Paramètres) : la manette et vos appuis en direct dans vos vidéos et vos streams. Manette Xbox, PS4 ou PS5, noire ou blanche, en 3D ou en dessin, avec la couleur des appuis de votre choix. Un seul fichier à ajouter dans OBS. Accessible seulement depuis votre PC, éteint par défaut. Visuels : Claude.
-- **Nouvel ordre des onglets** : Accueil, Profils, Réglages, Calibration, Test, Diagnostic, Paramètres.
+- **Overlay pour OBS**, dans son propre onglet : la manette et vos appuis en direct dans vos vidéos et vos streams. Manette Xbox, PS4 ou PS5, noire ou blanche, en 3D ou en dessin, avec la couleur des appuis de votre choix. Un seul fichier à ajouter dans OBS. Accessible seulement depuis votre PC, éteint par défaut. Visuels : Claude.
+- **Nouvel ordre des onglets** : Accueil, Profils, Réglages, Calibration, Test, Overlay, Diagnostic, Paramètres.
 - **Visite guidée** : de nouvelles bulles pour le réglage guidé, les codes de partage, les raccourcis de profil, le profil par jeu, les filtres, le test de santé et l'onglet Test. Si vous avez déjà fait la visite, seules les nouvelles s'affichent, une fois.
 - **Vérification de la visibilité** : elle regarde aussi Raw Input, une voie que HidHide ne filtre pas.
 - **Activation plus rapide** des manettes dont une partie n'a pas de pilote Windows.
@@ -20,8 +20,8 @@
   - *Circularity*: with an O-ring around the stick, or along the edge. The outline is compared with a perfect circle, before and after ProInput's calibration.
   - *Resolution and linearity*: three slow pushes. Number of real positions once the noise is removed, linearity, smallest step, built-in dead zone and holes. The median of the last 10 tests is kept for each controller.
   - *Stick noise*: 10 seconds without touching anything. The noise of the four axes is shown on the same scale, and an axis clearly noisier than the others is pointed out.
-- **Overlay for OBS** (Settings tab): the controller and what you press, live in your videos and streams. Xbox, PS4 or PS5 controller, black or white, 3D or drawn, with the colour of the presses you like. A single file to add in OBS. Reachable only from your PC, off by default. Pictures: Claude.
-- **New order of the tabs**: Home, Profiles, Tuning, Calibration, Test, Diagnostics, Settings.
+- **Overlay for OBS**, in a tab of its own: the controller and what you press, live in your videos and streams. Xbox, PS4 or PS5 controller, black or white, 3D or drawn, with the colour of the presses you like. A single file to add in OBS. Reachable only from your PC, off by default. Pictures: Claude.
+- **New order of the tabs**: Home, Profiles, Tuning, Calibration, Test, Overlay, Diagnostics, Settings.
 - **Guided tour**: new bubbles for guided tuning, share codes, profile shortcuts, the profile per game, the filters, the health test and the Test tab. If you already followed the tour, only the new ones are shown, once.
 - **Visibility check**: it also looks at Raw Input, a way that HidHide does not filter.
 - **Quicker activation** of controllers that have a part without a Windows driver.

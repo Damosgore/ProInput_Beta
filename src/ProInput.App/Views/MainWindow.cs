@@ -276,6 +276,7 @@ internal sealed class MainWindow : Window
         Add("tuning", "🎚", () => new TuningPage(session, () => Navigate("measure")));
         Add("calibration", "◎", () => new CalibrationPage(session));
         Add("measure", "⏱", () => new TestPage(session));
+        Add("overlay", "🎥", () => new OverlayPage(session));
         Add("diag", "✚", () => new DiagPage(session));
         Add("settings", "⚙", () => new SettingsPage(session, OnLanguageChanged, OpenWizard, new DisplayActions(ApplyTextSize, OnPaletteChanged, () => UpdateCard.Make(session, updater, InstallUpdate))));
         var navBorder = new Border { Background = Ui.Panel, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = nav };

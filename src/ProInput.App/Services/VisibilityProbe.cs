@@ -43,8 +43,8 @@ public static class RlProbe {
     }
     IntPtr w = CreateWindowExW(0, "STATIC", "", 0, 0, 0, 0, 0, new IntPtr(-3), IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); if (w == IntPtr.Zero) return "";
     var ask = new RR[2]; ask[0].Page = ask[1].Page = 1; ask[0].Usage = 4; ask[1].Usage = 5; ask[0].Flags = ask[1].Flags = 0x100; ask[0].Window = ask[1].Window = w; if (!RegisterRawInputDevices(ask, 2, (uint)Marshal.SizeOf(typeof(RR)))) return "";
-    var clock = System.Diagnostics.Stopwatch.StartNew(); MSG m; uint head = (uint)Marshal.SizeOf(typeof(RH));
-    while (clock.ElapsedMilliseconds < 500) {
+    int start = Environment.TickCount; MSG m; uint head = (uint)Marshal.SizeOf(typeof(RH));
+    while (unchecked(Environment.TickCount - start) < 500) {
       if (!PeekMessageW(out m, w, 0, 0, 1)) { System.Threading.Thread.Sleep(1); continue; }
       if (m.Id == 0xFF) { RH h; uint s = head; if (GetRawInputData(m.L, 0x10000005, out h, ref s, head) != uint.MaxValue && counts.ContainsKey(h.Device)) counts[h.Device]++; }
       DefWindowProcW(m.Window, m.Id, m.W, m.L);
@@ -78,7 +78,8 @@ public static class RlProbe {
         try
         {
             var ps = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-            var (code, o, e) = await Admin.RunAsync(ps, $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{file}\"", 40000);
+            // from the folder of PowerShell: Windows compiles the script with the files it finds where it was started, and the folder of ProInput holds a newer System.dll
+            var (code, o, e) = await Admin.RunAsync(ps, $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{file}\"", 40000, dir: Path.GetDirectoryName(ps));
             if (code != 0) throw new InvalidOperationException($"probe exit {code}: {e.Trim()}");
             Log.Info("Visibility probe: " + o.Trim());
             return ProbeResult.Parse(o);

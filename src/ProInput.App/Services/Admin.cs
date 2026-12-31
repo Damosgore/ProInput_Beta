@@ -17,11 +17,11 @@ internal static class Admin
     }
 
     /// <summary>Runs a process with redirected output and a timeout. Optional stdin text (closed afterwards).</summary>
-    public static async Task<(int Code, string Out, string Err)> RunAsync(string exe, string args, int timeoutMs = 30000, string? stdin = null, Encoding? enc = null)
+    public static async Task<(int Code, string Out, string Err)> RunAsync(string exe, string args, int timeoutMs = 30000, string? stdin = null, Encoding? enc = null, string? dir = null)
     {
         var psi = new ProcessStartInfo(exe, args)
         {
-            UseShellExecute = false, CreateNoWindow = true,
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = dir ?? "",
             RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
             StandardOutputEncoding = enc, StandardErrorEncoding = enc, StandardInputEncoding = enc,
         };

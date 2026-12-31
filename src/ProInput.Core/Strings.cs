@@ -6,7 +6,7 @@ public static partial class Strings
     {
         ["app.title"] = "ProInput",
         ["nav.home"] = "Accueil", ["nav.tuning"] = "Réglages", ["nav.calibration"] = "Calibration", ["nav.profiles"] = "Profils",
-        ["nav.measure"] = "Test", ["nav.diag"] = "Diagnostic", ["nav.settings"] = "Paramètres",
+        ["nav.measure"] = "Test", ["nav.overlay"] = "Overlay", ["nav.diag"] = "Diagnostic", ["nav.settings"] = "Paramètres",
         ["pad.select"] = "Manette", ["pad.none"] = "Aucune manette détectée", ["pad.rescan"] = "Actualiser",
         ["state.idle"] = "Prêt — choisissez une manette", ["state.preview"] = "Aperçu (la sortie virtuelle n'est pas active)",
         ["state.active"] = "Actif — une manette Xbox 360 virtuelle est envoyée aux jeux", ["state.starting"] = "Démarrage…",
@@ -540,7 +540,7 @@ public static partial class Strings
     {
         ["app.title"] = "ProInput",
         ["nav.home"] = "Home", ["nav.tuning"] = "Tuning", ["nav.calibration"] = "Calibration", ["nav.profiles"] = "Profiles",
-        ["nav.measure"] = "Test", ["nav.diag"] = "Diagnostics", ["nav.settings"] = "Settings",
+        ["nav.measure"] = "Test", ["nav.overlay"] = "Overlay", ["nav.diag"] = "Diagnostics", ["nav.settings"] = "Settings",
         ["pad.select"] = "Controller", ["pad.none"] = "No controller detected", ["pad.rescan"] = "Refresh",
         ["state.idle"] = "Ready — pick a controller", ["state.preview"] = "Preview (virtual output is not active)",
         ["state.active"] = "Active — a virtual Xbox 360 controller is sent to games", ["state.starting"] = "Starting…",

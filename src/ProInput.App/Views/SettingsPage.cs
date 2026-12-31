@@ -99,7 +99,6 @@ internal sealed class SettingsPage : Grid
         var page = Ui.Stack(Ui.Title("set.title"), new Border { Height = 10 },
             Ui.Card(Ui.Stack(Ui.H2("set.language"), lang)),
             DisplayCard(s, display), Ui.Mark(display.Updates(), "set.updates"),
-            new OverlayCard(s),
             Ui.Card(Ui.Stack(Ui.H2("mode.title"), advCheck, Ui.Row(Ui.Btn(Loc.T("wiz.open"), (_, _) => openWizard())))),
             Ui.Card(Ui.Stack(
                 Ui.Mark(Ui.Check(Loc.T("set.hide"), s.Settings.HideSource, v => s.SaveSettings(x => x with { HideSource = v }), Loc.T("set.hide.desc")), "set.hide"),

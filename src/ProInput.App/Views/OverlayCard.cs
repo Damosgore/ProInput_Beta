@@ -5,6 +5,12 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 namespace ProInput;
 
+/// <summary>The Overlay tab.</summary>
+internal sealed class OverlayPage : Grid
+{
+    public OverlayPage(Session s) => Children.Add(Ui.Scroll(Ui.Stack(Ui.Title("ovl.title"), Ui.Sub(Loc.T("ovl.sub")), new Border { Height = 10 }, new OverlayCard(s))));
+}
+
 /// <summary>The controller shown in OBS (see OverlayServer): on or off, which controller, how it is drawn, its colour, the colour of what is pressed, which position, and what to do in OBS.</summary>
 internal sealed class OverlayCard : Border
 {
@@ -27,7 +33,7 @@ internal sealed class OverlayCard : Border
         var preview = Ui.Btn(Loc.T("ovl.preview"), (_, _) => Updater.OpenPage(session.Overlay.Preview));
         foreach (var e in new UIElement[] { status, Small("ovl.picture"), pad, view, Small("ovl.style"), style, Small("ovl.tone"), toneBox, Small("ovl.colour"), colours, Small("ovl.position"), position, Ui.Label(Loc.T("ovl.position.hint"), 12, false, Ui.Muted), new Border { Height = 10 },
             Small("ovl.obs"), Ui.Label(Loc.T("ovl.obs.steps"), 13), new Border { Height = 6 }, path, new Border { Height = 6 }, Ui.Row(copy, preview, copied) }) body.Children.Add(e);
-        Child = Ui.Card(Ui.Stack(Ui.H2("ovl.title"), Ui.Sub(Loc.T("ovl.sub")), new Border { Height = 6 }, skins.Count == 0 ? Ui.Label(Loc.T("ovl.none"), 13, false, Ui.Warn) : on, body));
+        Child = Ui.Card(Ui.Stack(skins.Count == 0 ? Ui.Label(Loc.T("ovl.none"), 13, false, Ui.Warn) : on, body));
         timer.Tick += (_, _) => ShowStatus(); IsVisibleChanged += (_, _) => { if (IsVisible) { Refresh(); timer.Start(); } else timer.Stop(); };
         Refresh();
     }
